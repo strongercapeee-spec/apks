@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,12 +28,31 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../${{ matrix.app }}.apk
 
       - name: APK hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app }}-apk
-          path: |
-            ${{ matrix.app }}/app/build/outputs/apk/debug/*.apk
-            ${{ matrix.app }}/app/build/outputs/apk/release/*.apk
+          name: ${{ matrix.app }}
+          path: ${{ matrix.app }}.apk
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+
+      - name: Als Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-neueste
+          name: APKs (neueste Version)
+          body: |
+            Neueste automatisch gebaute APKs.
+            Auf eine .apk-Datei tippen → herunterladen → installieren.
+          files: apks/*.apk
+          make_latest: true

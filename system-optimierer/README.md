@@ -14,4 +14,4 @@ Android-App (Kotlin), optimiert für Samsung Galaxy A57 – läuft aber auf jede
 > Die App analysiert deshalb und führt dich direkt zur passenden Einstellung.
 
 ## APK holen
-GitHub → **Actions** → neuester Lauf „APK bauen“ → unter **Artifacts** `system-optimierer-apk` herunterladen → entpacken → `app-debug.apk` installieren.
+Direkt-Download: https://github.com/strongercapeee-spec/apks/releases/latest → `system-optimierer.apk` antippen → installieren.
