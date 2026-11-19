@@ -7,9 +7,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: meine-app
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [meine-app, system-optimierer]
     steps:
       - uses: actions/checkout@v5
 
@@ -21,6 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: APK kompilieren
+        working-directory: ${{ matrix.app }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease --no-daemon
@@ -28,7 +30,7 @@ jobs:
       - name: APK hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: meine-app-apk
+          name: ${{ matrix.app }}-apk
           path: |
-            meine-app/app/build/outputs/apk/debug/*.apk
-            meine-app/app/build/outputs/apk/release/*.apk
+            ${{ matrix.app }}/app/build/outputs/apk/debug/*.apk
+            ${{ matrix.app }}/app/build/outputs/apk/release/*.apk
