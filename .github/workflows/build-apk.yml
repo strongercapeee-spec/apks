@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [meine-app, system-optimierer]
+        app: [meine-app, system-optimierer, anim-launcher]
     steps:
       - uses: actions/checkout@v5
 
