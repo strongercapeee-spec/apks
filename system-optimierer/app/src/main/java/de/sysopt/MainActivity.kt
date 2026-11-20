@@ -64,6 +64,7 @@ class MainActivity : Activity() {
             addView(root)
         }
         setContentView(scroll)
+        App.zeigeAbsturz(this)
     }
 
     override fun onResume() {

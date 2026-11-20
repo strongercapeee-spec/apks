@@ -59,6 +59,7 @@ class MainActivity : Activity() {
         }
 
         setContentView(layout)
+        App.zeigeAbsturz(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

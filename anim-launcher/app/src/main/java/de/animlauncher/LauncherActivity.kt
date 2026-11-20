@@ -119,6 +119,7 @@ class LauncherActivity : Activity() {
         }
         wurzel.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(wurzel)
+        App.zeigeAbsturz(this)
 
         ladeApps(animieren = true)
     }

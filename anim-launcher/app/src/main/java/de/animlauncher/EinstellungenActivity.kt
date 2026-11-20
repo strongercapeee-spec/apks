@@ -44,6 +44,7 @@ class EinstellungenActivity : Activity() {
             setBackgroundColor(Color.rgb(243, 240, 250))
             addView(root)
         })
+        App.zeigeAbsturz(this)
     }
 
     override fun onResume() {

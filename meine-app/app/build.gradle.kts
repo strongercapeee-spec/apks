@@ -18,7 +18,6 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Mit Debug-Schlüssel signiert, damit die Release-APK direkt installierbar ist
             signingConfig = signingConfigs.getByName("debug")
         }
     }
