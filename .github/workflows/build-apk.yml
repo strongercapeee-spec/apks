@@ -31,22 +31,7 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ../${{ matrix.app }}.apk
 
-      - name: APK hochladen
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.app }}
-          path: ${{ matrix.app }}.apk
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: apks
-          merge-multiple: true
-
-      - name: Als Release veröffentlichen
+      - name: Ins Release hochladen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-neueste
@@ -54,5 +39,5 @@ jobs:
           body: |
             Neueste automatisch gebaute APKs.
             Auf eine .apk-Datei tippen → herunterladen → installieren.
-          files: apks/*.apk
+          files: ${{ matrix.app }}.apk
           make_latest: true
