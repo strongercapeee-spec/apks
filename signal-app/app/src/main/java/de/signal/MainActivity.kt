@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        show(0)
+        show(intent.getIntExtra("tab", 0).coerceIn(0, 3))
         App.zeigeAbsturz(this)
     }
 
