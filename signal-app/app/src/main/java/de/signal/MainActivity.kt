@@ -137,6 +137,9 @@ class MainActivity : Activity() {
 
     private fun slider(max: Int, value: Int, onChange: (Int) -> Unit) = SeekBar(this).apply {
         this.max = max; progress = value
+        progressTintList = android.content.res.ColorStateList.valueOf(accent)
+        thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#BBBBBB"))
         setPadding(px(8), px(12), px(8), px(12))
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) onChange(p) }
