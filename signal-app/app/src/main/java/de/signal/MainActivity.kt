@@ -118,7 +118,8 @@ class MainActivity : Activity() {
     }
 
     private fun button(s: String, primary: Boolean = false, onClick: (Button) -> Unit) = Button(this).apply {
-        text = s; isAllCaps = false; textSize = 15f
+        text = s; isAllCaps = false; textSize = 14f; maxLines = 1; minWidth = 0; minimumWidth = 0
+        setPadding(px(2), px(8), px(2), px(8))
         background = round(if (primary) accent else Color.parseColor("#252B36"), 12)
         setTextColor(if (primary) bg else txt)
         setOnClickListener { onClick(this) }
@@ -262,7 +263,7 @@ class MainActivity : Activity() {
         val carrier = input("Hz", "38000", InputType.TYPE_CLASS_NUMBER)
         c.addView(carrier)
         c.addView(row(*listOf(30000, 33000, 36000, 38000, 40000, 56000).map { f ->
-            button("${f / 1000}k") { carrier.setText(f.toString()) } }.toTypedArray()))
+            button("${f / 1000}") { carrier.setText(f.toString()) } }.toTypedArray()))
 
         fun send(pattern: IntArray, repeat: Int = 1) {
             if (!has) { toast("Kein IR-Sender vorhanden"); return }
@@ -398,7 +399,7 @@ class MainActivity : Activity() {
         }
         s.addView(row(
             button("Löschen") { disp.text = "" },
-            button("▶  Folge abspielen", true) { play(disp.text.toString()) }))
+            button("▶ Abspielen", true) { play(disp.text.toString()) }))
         s.addView(label("Dual-Tone-Multi-Frequency: jede Taste = zwei überlagerte Frequenzen (z. B. 1 = 697 + 1209 Hz).", 12f, dim).apply { setPadding(0, px(10), 0, 0) })
     }
 }
