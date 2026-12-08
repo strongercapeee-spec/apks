@@ -356,7 +356,7 @@ class MainActivity : Activity() {
         })
 
         val q = section(page, "SCHNELLAUSWAHL TEXT")
-        listOf(listOf("SOS", "HILFE", "OK", "JA"), listOf("NEIN", "CQ", "73", "ICH BIN HIER")).forEach { r ->
+        listOf(listOf("SOS", "HILFE", "OK", "JA"), listOf("NEIN", "CQ", "73", "HIER")).forEach { r ->
             q.addView(row(*r.map { t -> button(t) { msgIn.setText(t) } }.toTypedArray()))
         }
 
