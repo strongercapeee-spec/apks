@@ -199,6 +199,23 @@ class MainActivity : Activity() {
         s.addView(button("Frequenz übernehmen") { fIn.text.toString().replace(',', '.').toDoubleOrNull()?.let { setF(it, true) } ?: toast("Ungültige Zahl") }
             .apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) } })
 
+        val prof = section(page, "SCHNELLE PROFILE (tippen = sofort an)")
+        data class P(val n: String, val f: Double, val w: ToneEngine.Wave, val puls: Int, val sweep: Boolean = false)
+        val profile = listOf(
+            P("Alarm", 2600.0, ToneEngine.Wave.SQUARE, 250), P("Pfeife", 3150.0, ToneEngine.Wave.SINE, 0),
+            P("Signal-Piep", 1000.0, ToneEngine.Wave.SINE, 500), P("Stimmton A", 440.0, ToneEngine.Wave.SINE, 0),
+            P("Bass-Test", 40.0, ToneEngine.Wave.SINE, 0), P("Hochton 17k", 17400.0, ToneEngine.Wave.SINE, 0),
+            P("Hundepfeife", 20000.0, ToneEngine.Wave.SINE, 300), P("Sirene", 600.0, ToneEngine.Wave.TRIANGLE, 0, true),
+            P("Weißes Rauschen", 440.0, ToneEngine.Wave.NOISE, 0))
+        profile.chunked(3).forEach { ch ->
+            prof.addView(row(*ch.map { pr -> button(pr.n) {
+                tone.frequency = pr.f; tone.wave = pr.w; tone.pulseMs = pr.puls; tone.binaural = false
+                tone.sweep = pr.sweep
+                if (pr.sweep) { tone.sweepFrom = 600.0; tone.sweepTo = 1400.0; tone.sweepSeconds = 1.5 }
+                tone.start(); show(0)
+            } }.toTypedArray()))
+        }
+
         val pre = section(page, "VORLAGEN")
         val presets = listOf(50.0, 100.0, 440.0, 1000.0, 2600.0, 8000.0, 15000.0, 17400.0, 19000.0, 21000.0)
         presets.chunked(5).forEach { ch ->
@@ -321,6 +338,12 @@ class MainActivity : Activity() {
     }
 
     private fun morsePage(page: LinearLayout) {
+        val sosBox = section(page, "NOTRUF")
+        val sosBtn = button("SOS senden  (Licht + Ton, endlos)", true) {}
+        sosBtn.textSize = 17f
+        sosBox.addView(sosBtn, LinearLayout.LayoutParams(-1, px(64)).apply { topMargin = px(8) })
+        sosBox.addView(label("Ein Tipp startet sofort. Nochmal tippen = Stopp.", 12f, dim).apply { setPadding(0, px(6), 0, 0) })
+
         val s = section(page, "TEXT")
         val msgIn = input("Nachricht", "SOS")
         s.addView(msgIn)
@@ -332,18 +355,34 @@ class MainActivity : Activity() {
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         })
 
+        val q = section(page, "SCHNELLAUSWAHL TEXT")
+        listOf(listOf("SOS", "HILFE", "OK", "JA"), listOf("NEIN", "CQ", "73", "ICH BIN HIER")).forEach { r ->
+            q.addView(row(*r.map { t -> button(t) { msgIn.setText(t) } }.toTypedArray()))
+        }
+
         val o = section(page, "AUSGABE")
         var useTone = true; var useLight = false; var useVib = false
-        o.addView(Switch(this).apply { text = "Ton"; setTextColor(txt); isChecked = true; setOnCheckedChangeListener { _, c -> useTone = c } })
-        o.addView(Switch(this).apply { text = "Taschenlampe (Licht)"; setTextColor(txt); isEnabled = hasFlash(); setOnCheckedChangeListener { _, c -> useLight = c } })
-        o.addView(Switch(this).apply { text = "Vibration"; setTextColor(txt); setOnCheckedChangeListener { _, c -> useVib = c } })
+        val swTone = Switch(this).apply { text = "Ton"; setTextColor(txt); isChecked = true; setOnCheckedChangeListener { _, c -> useTone = c } }
+        val swLight = Switch(this).apply { text = "Taschenlampe (Licht)"; setTextColor(txt); isEnabled = hasFlash(); setOnCheckedChangeListener { _, c -> useLight = c } }
+        val swVib = Switch(this).apply { text = "Vibration"; setTextColor(txt); setOnCheckedChangeListener { _, c -> useVib = c } }
+        o.addView(label("Schnell:", 12f, dim).apply { setPadding(0, px(4), 0, 0) })
+        o.addView(row(
+            button("Nur Ton") { swTone.isChecked = true; swLight.isChecked = false; swVib.isChecked = false },
+            button("Nur Licht") { swTone.isChecked = false; swLight.isChecked = hasFlash(); swVib.isChecked = false },
+            button("Lautlos") { swTone.isChecked = false; swLight.isChecked = false; swVib.isChecked = true },
+            button("Alles") { swTone.isChecked = true; swLight.isChecked = hasFlash(); swVib.isChecked = true }))
+        o.addView(swTone); o.addView(swLight); o.addView(swVib)
         var wpm = 15; var hz = 700
         val wl = label("Tempo: $wpm WpM", 13f, dim); o.addView(wl)
-        o.addView(slider(35, wpm - 5) { wpm = it + 5; wl.text = "Tempo: $wpm WpM" })
+        val wBar = slider(35, wpm - 5) { wpm = it + 5; wl.text = "Tempo: $wpm WpM" }
+        o.addView(wBar)
+        o.addView(row(*listOf("Langsam" to 8, "Normal" to 15, "Schnell" to 25).map { (n, v) ->
+            button(n) { wpm = v; wBar.progress = v - 5; wl.text = "Tempo: $wpm WpM" } }.toTypedArray()))
         val hl = label("Tonhöhe: $hz Hz", 13f, dim); o.addView(hl)
         o.addView(slider(2400, hz - 200) { hz = it + 200; hl.text = "Tonhöhe: $hz Hz" })
         var loop = false
-        o.addView(Switch(this).apply { text = "Endlos wiederholen"; setTextColor(txt); setOnCheckedChangeListener { _, c -> loop = c } })
+        val swLoop = Switch(this).apply { text = "Endlos wiederholen"; setTextColor(txt); setOnCheckedChangeListener { _, c -> loop = c } }
+        o.addView(swLoop)
 
         val go = button("▶  Morse senden", true) {}
         go.textSize = 18f
@@ -377,6 +416,12 @@ class MainActivity : Activity() {
                     ui.post { go.text = "▶  Morse senden" }
                 }
             }.start()
+        }
+        sosBtn.setOnClickListener {
+            if (busy) { cancel = true; return@setOnClickListener }
+            msgIn.setText("SOS"); swTone.isChecked = true; swLight.isChecked = hasFlash(); swLoop.isChecked = true
+            wpm = 12; wBar.progress = 7; wl.text = "Tempo: $wpm WpM"
+            go.performClick()
         }
         page.addView(go, 0, LinearLayout.LayoutParams(-1, px(60)).apply { topMargin = px(8) })
     }
