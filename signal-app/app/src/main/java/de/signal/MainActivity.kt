@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             setPadding(px(20), px(24), px(20), px(4))
         })
         root.addView(TextView(this).apply {
-            text = "Töne · Frequenzen · Infrarot · Morse · DTMF"
+            text = "Töne · Messen · Infrarot · Morse · DTMF · Licht"
             textSize = 13f; setTextColor(dim); setPadding(px(20), 0, px(20), px(12))
         })
         val bar = LinearLayout(this).apply { setPadding(px(12), 0, px(12), px(8)) }
@@ -460,7 +460,7 @@ class MainActivity : Activity() {
         st.addView(pk)
         st.addView(row(
             button("Wert halten") { hold = !hold; it.text = if (hold) "Weiter" else "Wert halten" },
-            button("Spitze zurücksetzen") { peak = -200.0; pk.text = "Spitze: –" },
+            button("Reset") { peak = -200.0; pk.text = "Spitze: –" },
             button("→ Als Ton") { if (last > 0) { tone.frequency = last.coerceIn(1.0, 22000.0); show(0) } }))
         st.addView(label("Pegel in dBFS (0 = Maximum des Mikrofons). Ungefährer Schalldruck ≈ dBFS + 94 (nicht kalibriert).", 12f, dim).apply { setPadding(0, px(8), 0, 0) })
         onAnalysis = { f, db, sp ->
