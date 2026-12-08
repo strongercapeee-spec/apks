@@ -317,11 +317,11 @@ class MainActivity : Activity() {
 
     private fun morsePage(page: LinearLayout) {
         val s = section(page, "TEXT")
-        val text = input("Nachricht", "SOS")
-        s.addView(text)
+        val msgIn = input("Nachricht", "SOS")
+        s.addView(msgIn)
         val code = label(Morse.encode("SOS"), 18f, accent, true).apply { setPadding(0, px(10), 0, 0); typeface = Typeface.MONOSPACE }
         s.addView(code)
-        text.addTextChangedListener(object : android.text.TextWatcher {
+        msgIn.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) { code.text = Morse.encode(e.toString()) }
             override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
@@ -344,7 +344,7 @@ class MainActivity : Activity() {
         go.textSize = 18f
         go.setOnClickListener {
             if (busy) { cancel = true; return@setOnClickListener }
-            val msg = text.text.toString()
+            val msg = msgIn.text.toString()
             if (Morse.encode(msg).isBlank()) { toast("Kein sendbarer Text"); return@setOnClickListener }
             busy = true; cancel = false; go.text = "■  Stopp"
             if (useLight && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
