@@ -34,7 +34,7 @@ jobs:
             adb shell wm size 1080x2340; adb shell wm density 420
             adb install -r signal-app/app/build/outputs/apk/release/app-release.apk
             mkdir -p shots
-            for t in 0 1 2 3; do adb shell am force-stop de.signal; adb shell am start -n de.signal/.MainActivity --ei tab $t; sleep 8; adb exec-out screencap -p > shots/signal-tab$t.png; done
+            for t in 0 1 2 3 4 5; do adb shell am force-stop de.signal; adb shell am start -n de.signal/.MainActivity --ei tab $t; sleep 8; adb exec-out screencap -p > shots/signal-tab$t.png; done
       - name: Ins Release hochladen
         uses: softprops/action-gh-release@v2
         with:

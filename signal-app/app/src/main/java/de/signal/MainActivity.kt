@@ -36,6 +36,11 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
 
     private val tone = ToneEngine()
+    @Volatile private var strobeOn = false
+    @Volatile private var screenFlash = false
+    private var stopAt = 0L
+    private val analyzer = Analyzer { f, db, sp -> ui.post { onAnalysis?.invoke(f, db, sp) } }
+    private var onAnalysis: ((Double, Double, FloatArray) -> Unit)? = null
     @Volatile private var busy = false
     @Volatile private var cancel = false
 
@@ -61,20 +66,20 @@ class MainActivity : Activity() {
             textSize = 13f; setTextColor(dim); setPadding(px(20), 0, px(20), px(12))
         })
         val bar = LinearLayout(this).apply { setPadding(px(12), 0, px(12), px(8)) }
-        listOf("Ton", "Infrarot", "Morse", "DTMF").forEachIndexed { i, name ->
+        listOf("Ton", "Messen", "IR", "Morse", "DTMF", "Licht").forEachIndexed { i, name ->
             val t = TextView(this).apply {
-                text = name; gravity = Gravity.CENTER; textSize = 14f
+                text = name; gravity = Gravity.CENTER; textSize = 13f; maxLines = 1
                 setPadding(0, px(10), 0, px(10))
                 setOnClickListener { show(i) }
             }
             tabs += t
-            bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(px(4), 0, px(4), 0) })
+            bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(px(2), 0, px(2), 0) })
         }
         root.addView(bar)
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        show(intent.getIntExtra("tab", 0).coerceIn(0, 3))
+        show(intent.getIntExtra("tab", 0).coerceIn(0, 5))
         App.zeigeAbsturz(this)
     }
 
@@ -82,6 +87,7 @@ class MainActivity : Activity() {
         super.onDestroy()
         cancel = true
         tone.stop()
+        analyzer.stop(); strobeOn = false
         torch(false)
     }
 
@@ -97,10 +103,12 @@ class MainActivity : Activity() {
             t.setTypeface(null, if (n == i) Typeface.BOLD else Typeface.NORMAL)
         }
         if (i != 0) { tone.stop() }
+        analyzer.stop(); strobeOn = false; screenFlash = false
+        content.setBackgroundColor(Color.TRANSPARENT); setBright(false)
         cancel = true
         content.removeAllViews()
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(4), px(16), px(32)) }
-        when (i) { 0 -> tonePage(page); 1 -> irPage(page); 2 -> morsePage(page); 3 -> dtmfPage(page) }
+        when (i) { 0 -> tonePage(page); 1 -> measurePage(page); 2 -> irPage(page); 3 -> morsePage(page); 4 -> dtmfPage(page); 5 -> lightPage(page) }
         content.addView(ScrollView(this).apply { addView(page) })
     }
 
@@ -259,6 +267,16 @@ class MainActivity : Activity() {
                 tone.sweep = c
             } })
         tone.onSweep = { f -> ui.post { if (tone.sweep) big.text = fmt(f) } }
+
+        val tm = section(page, "AUTO-STOPP")
+        val tl = label(if (stopAt > System.currentTimeMillis()) "Stoppt automatisch" else "Aus – läuft bis Stopp", 13f, dim)
+        tm.addView(tl)
+        tm.addView(row(*listOf("Aus" to 0, "10 s" to 10, "30 s" to 30, "1 min" to 60, "5 min" to 300).map { (n, sec) ->
+            button(n) {
+                stopAt = if (sec == 0) 0L else System.currentTimeMillis() + sec * 1000L
+                tl.text = if (sec == 0) "Aus – läuft bis Stopp" else "Stoppt nach $n"
+                if (sec > 0) ui.postDelayed({ if (stopAt != 0L && System.currentTimeMillis() >= stopAt - 50) { tone.stop(); stopAt = 0L; if (content.childCount > 0) show(0) } }, sec * 1000L)
+            } }.toTypedArray()))
 
         val play = button(if (tone.isRunning) "■  Stopp" else "▶  Signal senden", true) {}
         play.textSize = 18f
@@ -424,6 +442,104 @@ class MainActivity : Activity() {
             go.performClick()
         }
         page.addView(go, 0, LinearLayout.LayoutParams(-1, px(60)).apply { topMargin = px(8) })
+    }
+
+    // ---------- Messen ----------
+    private fun measurePage(page: LinearLayout) {
+        val s = section(page, "MIKROFON-ANALYSE")
+        val big = label("– Hz", 40f, txt, true).apply { gravity = Gravity.CENTER; setPadding(0, px(8), 0, 0) }
+        val note = label("Note: –", 15f, dim).apply { gravity = Gravity.CENTER }
+        val lvl = label("Pegel: –", 15f, dim).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, px(8)) }
+        val spec = SpectrumView(this)
+        s.addView(big); s.addView(note); s.addView(lvl)
+        s.addView(spec, LinearLayout.LayoutParams(-1, px(140)))
+        s.addView(row(label("20 Hz", 11f, dim), label("1 kHz", 11f, dim).apply { gravity = Gravity.CENTER }, label("20 kHz", 11f, dim).apply { gravity = Gravity.END }))
+        var peak = -200.0; var hold = false; var last = 0.0
+        val pk = label("Spitze: –", 13f, dim)
+        val st = section(page, "STATISTIK")
+        st.addView(pk)
+        st.addView(row(
+            button("Wert halten") { hold = !hold; it.text = if (hold) "Weiter" else "Wert halten" },
+            button("Spitze zurücksetzen") { peak = -200.0; pk.text = "Spitze: –" },
+            button("→ Als Ton") { if (last > 0) { tone.frequency = last.coerceIn(1.0, 22000.0); show(0) } }))
+        st.addView(label("Pegel in dBFS (0 = Maximum des Mikrofons). Ungefährer Schalldruck ≈ dBFS + 94 (nicht kalibriert).", 12f, dim).apply { setPadding(0, px(8), 0, 0) })
+        onAnalysis = { f, db, sp ->
+            if (!hold) {
+                last = f
+                big.text = if (f > 0) fmt(f) else "– Hz"
+                note.text = "Note: ${Analyzer.note(f)}"
+                lvl.text = String.format("Pegel: %.1f dBFS  (≈ %.0f dB)", db, db + 94)
+                spec.data = sp; spec.invalidate()
+                if (db > peak) { peak = db; pk.text = String.format("Spitze: %.1f dBFS  (≈ %.0f dB)", db, db + 94) }
+            }
+        }
+        val go = button("▶  Messung starten", true) {}
+        go.textSize = 18f
+        go.setOnClickListener {
+            if (analyzer.isRunning) { analyzer.stop(); go.text = "▶  Messung starten"; return@setOnClickListener }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2); toast("Bitte Mikrofon erlauben und erneut tippen"); return@setOnClickListener
+            }
+            analyzer.start(); go.text = "■  Stopp"
+        }
+        page.addView(go, 0, LinearLayout.LayoutParams(-1, px(60)).apply { topMargin = px(8) })
+    }
+
+    // ---------- Licht ----------
+    private fun setBright(on: Boolean) {
+        window.attributes = window.attributes.apply { screenBrightness = if (on) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+    }
+
+    private fun lightPage(page: LinearLayout) {
+        var hz = 5.0
+        val t = section(page, "TASCHENLAMPE")
+        var lampOn = false
+        t.addView(button("Lampe an / aus", true) { lampOn = !lampOn; torch(lampOn) }.apply { layoutParams = LinearLayout.LayoutParams(-1, px(56)).apply { topMargin = px(8) } })
+        if (!hasFlash()) t.addView(label("Kein Blitz gefunden.", 13f, Color.parseColor("#A04040")))
+
+        val s = section(page, "STROBOSKOP")
+        val hl = label("Frequenz: 5.0 Hz", 15f, txt, true); s.addView(hl)
+        val bar = slider(249, 49) { hz = (it + 1) / 10.0; hl.text = "Frequenz: ${hz} Hz" }
+        s.addView(bar)
+        s.addView(row(*listOf(1.0, 2.0, 5.0, 10.0, 15.0, 25.0).map { f ->
+            button(f.toInt().toString()) { hz = f; bar.progress = (f * 10).toInt() - 1; hl.text = "Frequenz: ${hz} Hz" } }.toTypedArray()))
+        var useTorch = true
+        s.addView(Switch(this).apply { text = "Mit Taschenlampe"; setTextColor(txt); isChecked = true; isEnabled = hasFlash(); setOnCheckedChangeListener { _, c -> useTorch = c } })
+        var useScreen = false
+        s.addView(Switch(this).apply { text = "Mit Bildschirm (weiß blinken)"; setTextColor(txt); setOnCheckedChangeListener { _, c -> useScreen = c } })
+        s.addView(label("Vorsicht bei Lichtempfindlichkeit / Epilepsie.", 12f, dim).apply { setPadding(0, px(6), 0, 0) })
+        val go = button("▶  Stroboskop starten", true) {}
+        s.addView(go, LinearLayout.LayoutParams(-1, px(56)).apply { topMargin = px(10) })
+        go.setOnClickListener {
+            if (strobeOn) { strobeOn = false; return@setOnClickListener }
+            strobeOn = true; go.text = "■  Stopp"
+            if (useScreen) setBright(true)
+            Thread {
+                var on = false
+                try {
+                    while (strobeOn) {
+                        on = !on
+                        if (useTorch) torch(on)
+                        if (useScreen) { val o = on; ui.post { content.setBackgroundColor(if (o) Color.WHITE else Color.BLACK) } }
+                        Thread.sleep((500.0 / hz).toLong().coerceAtLeast(15))
+                    }
+                } finally {
+                    torch(false)
+                    ui.post { content.setBackgroundColor(Color.TRANSPARENT); setBright(false); go.text = "▶  Stroboskop starten" }
+                }
+            }.start()
+        }
+
+        val sc = section(page, "BILDSCHIRM-LICHT")
+        sc.addView(label("Ganzer Bildschirm in einer Farbe, volle Helligkeit. Antippen zum Beenden.", 12f, dim))
+        sc.addView(row(*listOf("Weiß" to Color.WHITE, "Warm" to Color.parseColor("#FFD9A0"), "Rot" to Color.parseColor("#B00000"), "Grün" to Color.parseColor("#008000")).map { (n, col) ->
+            button(n) {
+                val v = View(this).apply { setBackgroundColor(col) }
+                val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                d.setContentView(v); v.setOnClickListener { d.dismiss() }
+                d.window?.attributes = d.window?.attributes?.apply { screenBrightness = 1f }
+                d.show()
+            } }.toTypedArray()))
     }
 
     // ---------- DTMF ----------
