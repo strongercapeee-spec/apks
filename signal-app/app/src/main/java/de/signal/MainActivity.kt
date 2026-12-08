@@ -27,11 +27,11 @@ import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
 
-    private val bg = Color.parseColor("#0E1116")
-    private val card = Color.parseColor("#181C24")
-    private val accent = Color.parseColor("#4FD1C5")
-    private val txt = Color.parseColor("#E6EAF0")
-    private val dim = Color.parseColor("#8A93A3")
+    private val bg = Color.parseColor("#EFEFEF")
+    private val card = Color.WHITE
+    private val accent = Color.parseColor("#3C3C3C")
+    private val txt = Color.parseColor("#222222")
+    private val dim = Color.parseColor("#7A7A7A")
     private var dp = 1f
     private val ui = Handler(Looper.getMainLooper())
 
@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         dp = resources.displayMetrics.density
         window.statusBarColor = bg
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         window.navigationBarColor = bg
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -92,7 +93,7 @@ class MainActivity : Activity() {
     private fun show(i: Int) {
         tabs.forEachIndexed { n, t ->
             t.background = round(if (n == i) accent else card, 20)
-            t.setTextColor(if (n == i) bg else txt)
+            t.setTextColor(if (n == i) Color.WHITE else txt)
             t.setTypeface(null, if (n == i) Typeface.BOLD else Typeface.NORMAL)
         }
         if (i != 0) { tone.stop() }
@@ -105,7 +106,7 @@ class MainActivity : Activity() {
 
     private fun section(parent: LinearLayout, title: String): LinearLayout {
         val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = round(card)
+            orientation = LinearLayout.VERTICAL; background = round(card).apply { setStroke(px(1), Color.parseColor("#DDDDDD")) }
             setPadding(px(16), px(14), px(16), px(16))
         }
         c.addView(label(title, 12f, accent, true))
@@ -120,14 +121,14 @@ class MainActivity : Activity() {
     private fun button(s: String, primary: Boolean = false, onClick: (Button) -> Unit) = Button(this).apply {
         text = s; isAllCaps = false; textSize = 14f; maxLines = 1; minWidth = 0; minimumWidth = 0
         setPadding(px(2), px(8), px(2), px(8))
-        background = round(if (primary) accent else Color.parseColor("#252B36"), 12)
-        setTextColor(if (primary) bg else txt)
+        background = round(if (primary) accent else Color.parseColor("#E4E4E4"), 12)
+        setTextColor(if (primary) Color.WHITE else txt)
         setOnClickListener { onClick(this) }
     }
 
     private fun input(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
         this.hint = hint; setText(value); inputType = type; setTextColor(txt); setHintTextColor(dim)
-        background = round(Color.parseColor("#11151B"), 10); setPadding(px(12), px(10), px(12), px(10))
+        background = round(Color.parseColor("#F4F4F4"), 10); setPadding(px(12), px(10), px(12), px(10))
     }
 
     private fun row(vararg views: View): LinearLayout = LinearLayout(this).apply {
@@ -147,8 +148,8 @@ class MainActivity : Activity() {
     private fun chips(parent: LinearLayout, items: List<String>, selected: Int, onPick: (Int) -> Unit) {
         val views = mutableListOf<TextView>()
         fun paint(sel: Int) = views.forEachIndexed { n, v ->
-            v.background = round(if (n == sel) accent else Color.parseColor("#252B36"), 16)
-            v.setTextColor(if (n == sel) bg else txt)
+            v.background = round(if (n == sel) accent else Color.parseColor("#E4E4E4"), 16)
+            v.setTextColor(if (n == sel) Color.WHITE else txt)
         }
         val r = LinearLayout(this)
         items.forEachIndexed { i, s ->
@@ -253,7 +254,7 @@ class MainActivity : Activity() {
         val ir = getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
         val has = ir?.hasIrEmitter() == true
         val info = section(page, "IR-SENDER")
-        info.addView(label(if (has) "✔ IR-Sender gefunden" else "✖ Dieses Gerät hat keinen IR-Sender (z. B. Galaxy S4–S6 / Note 4 haben einen).", 14f, if (has) accent else Color.parseColor("#F87171")))
+        info.addView(label(if (has) "IR-Sender gefunden" else "Dieses Gerät hat keinen IR-Sender (z. B. Galaxy S4–S6 / Note 4 haben einen).", 14f, if (has) accent else Color.parseColor("#A04040")))
         if (has) {
             val ranges = try { ir!!.carrierFrequencies?.joinToString { "${it.minFrequency / 1000}–${it.maxFrequency / 1000} kHz" } } catch (_: Throwable) { null }
             if (!ranges.isNullOrBlank()) info.addView(label("Unterstützte Trägerfrequenzen: $ranges", 12f, dim))
