@@ -134,14 +134,17 @@ function enterVehicle(v) {
   msg(v.m.name, 1.5);
   updateButtons();
 }
+const _bg = new V3();
+function boxDist(v) { // Abstand Spieler – Fahrzeug-Box
+  const b = v.body; b.worldToGrid(_bg.set(P.pos.x, P.pos.y + 1, P.pos.z), _bg);
+  const dx = Math.max(0, -_bg.x, _bg.x - b.sx), dy = Math.max(0, -_bg.y, _bg.y - b.sy), dz = Math.max(0, -_bg.z, _bg.z - b.sz);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) * b.vs;
+}
 function nearestVehicle(maxD) {
   let best = null, bd = maxD;
-  const tp = new V3(P.pos.x, P.pos.y + 1, P.pos.z), g = new V3();
   for (const v of G.vehicles) {
     if (v.dead) continue; const b = v.body; if (b.pos.distanceTo(P.pos) > b.radius + 6) continue;
-    b.worldToGrid(tp, g); // Abstand zur Fahrzeug-Box
-    const dx = Math.max(0, -g.x, g.x - b.sx), dy = Math.max(0, -g.y, g.y - b.sy), dz = Math.max(0, -g.z, g.z - b.sz);
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * b.vs; if (d < bd) { bd = d; best = v; }
+    const d = boxDist(v); if (d < bd) { bd = d; best = v; }
   }
   return best;
 }
@@ -667,6 +670,7 @@ function spawnHere(ty) {
   const p = P.pos.clone().addScaledVector(d, big);
   const gy = G.groundY(Math.floor(p.x / VS), Math.floor(p.z / VS), Math.floor((p.y + 30) / VS));
   const v = new G.Vehicle(ty, p.x, gy * VS + 0.3, p.z, P.yaw + Math.PI / 2);
+  for (let i = 0; i < 4; i++) { const dd = boxDist(v) - 1.2; v.body.pos.addScaledVector(d, -dd); }
   v.body.wake(); toggleMenu(); msg(v.m.name + ' erschienen', 1.5);
 }
 
