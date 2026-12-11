@@ -178,6 +178,9 @@ const colState = new Uint8Array(NCX * NCZ); // 0 nichts, 1 Warteschlange, 2 fert
 const colPin = new Uint8Array(NCX * NCZ);
 G.colState = colState; G.colPin = colPin;
 const PAD = new Uint8Array(34 * 34 * 34);
+let padFar = false;
+const farBuilt = new Set(), DETAIL_R = 26; // m: innerhalb dieses Abstands werden Möbel gemeshed
+function chunkFar(k) { const cx = k % NCX, cz = ((k / NCX) | 0) % NCZ, cy = (k / (NCX * NCZ)) | 0, p = G.player ? G.player.pos : null; if (!p) return false; const dx = Math.max(0, Math.abs((cx + 0.5) * CS * VS - p.x) - 4), dz = Math.max(0, Math.abs((cz + 0.5) * CS * VS - p.z) - 4), dy = Math.max(0, Math.abs((cy + 0.5) * CS * VS - p.y) - 4); return dx * dx + dz * dz + dy * dy > DETAIL_R * DETAIL_R; }
 function fillPad(k) {
   const cx = k % NCX, cz = ((k / NCX) | 0) % NCZ, cy = (k / (NCX * NCZ)) | 0;
   const X0 = cx * CS, Y0 = cy * CS, Z0 = cz * CS;
@@ -186,35 +189,68 @@ function fillPad(k) {
     const o = (z + 1) * 34 + (y + 1) * 1156;
     if (y >= 0 && y < CS && z >= 0 && z < CS) {
       if (data) PAD.set(data.subarray((z << 5) + (y << 10), (z << 5) + (y << 10) + 32), o + 1); else PAD.fill(0, o + 1, o + 33);
+      if (padFar && data) for (let i = o + 1; i < o + 33; i++) if (FLG[PAD[i]] & 128) PAD[i] = 0;
       PAD[o] = G.get(X0 - 1, Y0 + y, Z0 + z); PAD[o + 33] = G.get(X0 + CS, Y0 + y, Z0 + z);
     } else for (let x = -1; x <= CS; x++) PAD[o + x + 1] = G.get(X0 + x, Y0 + y, Z0 + z);
   }
 }
+// Chunks werden pro Säule (cx,cz) zu je einem Mesh (opak + Glas) zusammengefügt: wenige Draw-Calls
+const colMesh = new Array(NCX * NCZ), colDirty = new Set();
 function buildChunk(k) {
   const old = meshes[k];
-  if (old) { for (const m of old) { scene.remove(m); m.geometry.dispose(); } meshes[k] = null; }
+  if (old) { if (old.o) old.o.dispose(); if (old.g) old.g.dispose(); meshes[k] = null; }
+  const c = k % (NCX * NCZ); colDirty.add(c);
   let data = G.CH[k]; if (data === undefined) data = G.genChunk(k);
   if (!data) return;
-  fillPad(k);
+  padFar = chunkFar(k); if (padFar) farBuilt.add(k); else farBuilt.delete(k);
+  fillPad(k); padFar = false;
   const r = meshPadded(PAD, CS, CS, CS);
-  const cx = k % NCX, cz = ((k / NCX) | 0) % NCZ, cy = (k / (NCX * NCZ)) | 0;
+  meshes[k] = (r.o || r.g) ? r : null;
+}
+function mergeParts(parts) { // [geo, yOffset]
+  let nv = 0, ni = 0; for (const [g] of parts) { nv += g.attributes.position.count; ni += g.index.count; }
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), emi = new Uint8Array(nv), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0, i = 0;
+  for (const [g, yo] of parts) {
+    const P = g.attributes.position.array, n = g.attributes.position.count;
+    pos.set(P, v * 3); if (yo) for (let j = 1; j < n * 3; j += 3) pos[v * 3 + j] += yo;
+    nor.set(g.attributes.normal.array, v * 3); col.set(g.attributes.color.array, v * 3); emi.set(g.attributes.emi.array, v);
+    const I = g.index.array; for (let j = 0; j < I.length; j++) idx[i + j] = I[j] + v;
+    v += n; i += I.length;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+  g.setAttribute('emi', new THREE.BufferAttribute(emi, 1, true));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+function rebuildColumn(c) {
+  const cx = c % NCX, cz = (c / NCX) | 0;
+  let cm = colMesh[c];
+  if (cm) { for (const m of cm) { scene.remove(m); m.geometry.dispose(); } colMesh[c] = null; }
+  const po = [], pg = [];
+  for (let cy = 0; cy < NCY; cy++) { const r = meshes[c + cy * NCX * NCZ]; if (!r) continue; if (r.o) po.push([r.o, cy * CS]); if (r.g) pg.push([r.g, cy * CS]); }
   const list = [];
-  for (const [g, mat] of [[r.o, chunkMat], [r.g, glassMat]]) {
-    if (!g) continue;
-    const m = new THREE.Mesh(g, mat);
-    m.position.set(cx * CS * VS, cy * CS * VS, cz * CS * VS); m.scale.setScalar(VS);
+  for (const [parts, mat] of [[po, chunkMat], [pg, glassMat]]) {
+    if (!parts.length) continue;
+    const m = new THREE.Mesh(mergeParts(parts), mat);
+    m.position.set(cx * CS * VS, 0, cz * CS * VS); m.scale.setScalar(VS);
     m.castShadow = mat === chunkMat; m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
     scene.add(m); list.push(m);
   }
-  meshes[k] = list.length ? list : null;
+  colMesh[c] = list.length ? list : null;
 }
 function freeColumn(c) {
   for (let cy = 0; cy < NCY; cy++) {
     const k = c + cy * NCX * NCZ, old = meshes[k];
-    if (old) { for (const m of old) { scene.remove(m); m.geometry.dispose(); } meshes[k] = null; }
+    if (old) { if (old.o) old.o.dispose(); if (old.g) old.g.dispose(); meshes[k] = null; }
     if (!G.MOD[k]) G.CH[k] = undefined;
   }
+  colDirty.add(c);
   colState[c] = 0;
 }
 const queue = []; let qDirty = false;
@@ -267,7 +303,7 @@ function colDone(c) { for (let cy = 0; cy < NCY; cy++) { const k = c + cy * NCX 
 G.updateChunks = function (px, pz, dt) {
   scanT -= dt;
   const pc = Math.floor(px / VS / CS) + Math.floor(pz / VS / CS) * NCX;
-  if (pc !== lastPC || scanT <= 0) { scan(px, pz); lastPC = pc; scanT = 1; }
+  if (pc !== lastPC || scanT <= 0) { scan(px, pz); lastPC = pc; scanT = 1; for (const k of farBuilt) if (!meshes[k]) farBuilt.delete(k); else if (!chunkFar(k)) G.dirty.add(k); }
   const t0 = performance.now();
   // zuerst geänderte Chunks
   if (G.dirty.size) {
@@ -286,6 +322,8 @@ G.updateChunks = function (px, pz, dt) {
     const k = queue.pop(); buildChunk(k); touched.add(k % (NCX * NCZ));
   }
   for (const c of touched) if (colDone(c)) colState[c] = 2;
+  for (const c of colDirty) rebuildColumn(c);
+  colDirty.clear();
   function cd(k) { const c = k % (NCX * NCZ), cx = c % NCX, cz = (c / NCX) | 0, cy = (k / (NCX * NCZ)) | 0; const dx = (cx + .5) * 8 - px, dz = (cz + .5) * 8 - pz, dy = (cy + .5) * 8 - (G.player ? G.player.pos.y : 4); return dx * dx + dz * dz + dy * dy * 0.3; }
   return queue.length;
 };
@@ -654,9 +692,9 @@ G.fxCount = () => FXN.n + FXA.n;
 G.setQuality = function (q) {
   G.quality = q;
   const pr = Math.min(devicePixelRatio || 1, 2);
-  if (q === 0) { CM.R = 56; renderer.setPixelRatio(Math.min(pr, 1) * 0.75); renderer.shadowMap.enabled = false; CM.budget = 5; }
-  if (q === 1) { CM.R = 80; renderer.setPixelRatio(Math.min(pr, 1)); renderer.shadowMap.enabled = false; CM.budget = 6; }
-  if (q === 2) { CM.R = 110; renderer.setPixelRatio(Math.min(pr, 1.5)); renderer.shadowMap.enabled = true; sun.shadow.mapSize.set(2048, 2048); CM.budget = 9; }
+  if (q === 0) { CM.R = 40; renderer.setPixelRatio(Math.min(pr, 1) * 0.75); renderer.shadowMap.enabled = false; CM.budget = 5; }
+  if (q === 1) { CM.R = 52; renderer.setPixelRatio(Math.min(pr, 1)); renderer.shadowMap.enabled = false; CM.budget = 6; }
+  if (q === 2) { CM.R = 92; renderer.setPixelRatio(Math.min(pr, 1.5)); renderer.shadowMap.enabled = true; sun.shadow.mapSize.set(2048, 2048); CM.budget = 9; }
   sun.castShadow = renderer.shadowMap.enabled;
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });

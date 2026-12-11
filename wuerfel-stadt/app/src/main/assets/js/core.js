@@ -89,7 +89,7 @@ G.parkedVeh = []; G.colProps = colProps;
 G.buildings = []; G.doors = []; G.elevators = []; G.trafos = []; G.lamps = []; G.tlights = []; G.helipads = []; G.waterRects = [];
 
 // ---------- Möbel ----------
-function furn(u, v, fy, r, home) {
+function furn0(u, v, fy, r, home) {
   switch (r) {
     case 0: case 1: case 2: // Schreibtisch mit Monitor und Stuhl
       if (fy === 3 && u >= 4 && u < 12 && v >= 5 && v < 9) return home ? B.WOOD : (r === 2 ? B.WHITE : B.WOOD);
@@ -125,6 +125,12 @@ function furn(u, v, fy, r, home) {
   }
   return 0;
 }
+
+// Möbel bekommen eigene IDs mit FURN-Flag: aus der Ferne werden sie nicht gemeshed (spart Dreiecke)
+const FURN = 128, FM = new Uint8Array(256);
+for (const n of ['WOOD', 'METALD', 'SCREEN', 'SOFA', 'BLACK', 'SHELF', 'BOOK1', 'BOOK2', 'BOOK3', 'TRUNK', 'LEAF', 'LEAF2', 'BEDW', 'WHITE', 'CONCD']) { def('F_' + n, PAL[B[n]], FLG[B[n]] | FURN); FM[B[n]] = B['F_' + n]; }
+F.FURN = FURN;
+function furn(u, v, fy, r, home) { return FM[furn0(u, v, fy, r, home)]; }
 
 // ---------- Gebäude ----------
 let bid = 0;
