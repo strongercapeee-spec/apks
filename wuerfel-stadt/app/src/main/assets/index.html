@@ -2,60 +2,131 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Würfel-Stadt</title>
 <style>
-*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif;touch-action:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:none}
 canvas{display:block}
-#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 0 #000}
-#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #fff;border-radius:50%;opacity:.8}
-#tl{position:absolute;left:10px;top:8px;font-size:15px;font-weight:700}
-#stars{position:absolute;right:12px;top:6px;font-size:26px;letter-spacing:2px;color:#ffd23c}
-#hp{position:absolute;left:10px;top:30px;width:160px;height:12px;background:#0008;border:2px solid #000}
-#hpbar{height:100%;width:100%;background:#e33}
-#weap{position:absolute;right:12px;top:40px;font-size:16px;font-weight:700;text-align:right}
-#msg{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:34px;font-weight:900;color:#f33}
-#hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;opacity:.85;text-align:center}
-#map{position:absolute;right:10px;bottom:10px;width:120px;height:120px;border:2px solid #000;opacity:.85;image-rendering:pixelated}
-#start{position:fixed;inset:0;background:linear-gradient(#2a3a5a,#111);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;text-align:center;padding:16px}
-#start h1{font-size:44px;margin:0 0 6px;letter-spacing:2px}
-#start p{max-width:640px;opacity:.9;font-size:14px;line-height:1.5}
-#start button{font-size:22px;padding:12px 40px;border:0;border-radius:8px;background:#ffd23c;font-weight:900;margin-top:10px}
-#touch{position:fixed;inset:0;display:none}
-.tb{position:absolute;width:64px;height:64px;border-radius:50%;background:#fff3;border:2px solid #fff6;color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
-#joy{position:absolute;left:30px;bottom:30px;width:130px;height:130px;border-radius:50%;background:#fff1;border:2px solid #fff4;pointer-events:auto}
-#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#fff5}
-#look{position:absolute;right:0;top:0;width:55%;height:100%;pointer-events:auto}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+#cross{left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
+#cross:before,#cross:after{content:"";position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 2px #000}
+#cross:before{left:8px;top:2px;width:2px;height:14px}#cross:after{top:8px;left:2px;height:2px;width:14px}
+#topL{left:calc(10px + env(safe-area-inset-left));top:8px;display:flex;flex-direction:column;gap:4px}
+#hp{width:170px;height:10px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.35);border-radius:6px;overflow:hidden}
+#hpbar{height:100%;width:100%;background:linear-gradient(90deg,#e33,#f86)}
+#money{font-weight:700;color:#8f8;font-size:17px}
+#stars span{color:rgba(255,255,255,.25);font-size:18px}#stars span.on{color:#ffd23c}
+#clock{font-size:13px;opacity:.9}
+#tname{font-size:13px;color:#fd6}
+#mini{position:fixed;right:calc(10px + env(safe-area-inset-right));top:8px;width:150px;height:150px;border-radius:50%;border:2px solid rgba(255,255,255,.55);box-shadow:0 2px 10px rgba(0,0,0,.6);cursor:pointer;z-index:5}
+#mini.big{border-radius:10px;left:50%;top:50%;transform:translate(-50%,-50%);width:auto;height:auto;max-width:96vw;max-height:94vh;z-index:30}
+#bMenu{position:fixed;right:calc(170px + env(safe-area-inset-right));top:8px;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(20,24,32,.65);color:#fff;font-size:22px;z-index:6}
+#msg{left:50%;top:22%;transform:translateX(-50%);font-size:26px;font-weight:800;letter-spacing:.5px;transition:opacity .4s;opacity:0;text-align:center}
+#hint{left:50%;top:60%;transform:translateX(-50%);font-size:15px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:8px}
+#hint:empty{display:none}
+#vhud{left:50%;bottom:92px;transform:translateX(-50%);font-size:16px;font-weight:700;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:8px;display:none}
+#red{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,0,.75));opacity:0}
+#fps{left:10px;bottom:84px;font-size:12px;display:none;background:rgba(0,0,0,.5);padding:3px 6px;border-radius:5px}
+#tools{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;max-width:62vw;overflow-x:auto;scrollbar-width:none;z-index:6;padding:2px}
+#tools::-webkit-scrollbar{display:none}
+.tool{flex:0 0 auto;min-width:54px;height:52px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(18,22,30,.62);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 6px;font:inherit}
+.tool .ti{font-size:20px;line-height:1}.tool .tn{font-size:10px;opacity:.85;white-space:nowrap}
+.tool.sel{border-color:#ffd23c;background:rgba(80,64,10,.75);box-shadow:0 0 8px rgba(255,210,60,.6)}
+#elev{position:fixed;left:calc(12px + env(safe-area-inset-left));top:45%;flex-direction:column;gap:6px;display:none;z-index:6;align-items:center}
+#elevN{font-weight:800;font-size:18px;text-shadow:0 1px 3px #000}
+/* Touch */
+#touch{display:none;position:fixed;inset:0;z-index:4}
+#joyZone{position:absolute;left:0;top:25%;width:40%;bottom:0}
+#lookZone{position:absolute;left:40%;right:0;top:0;bottom:0}
+#joyBase{position:absolute;left:60px;bottom:40px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);opacity:.45;pointer-events:none}
+#joyBase{top:auto}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55)}
+.tb{position:absolute;border-radius:50%;background:rgba(18,22,30,.55);border:2px solid rgba(255,255,255,.4);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:12px;white-space:pre-line;line-height:1.05;pointer-events:auto}
+.tb.on{background:rgba(255,210,60,.55)}.tb.lit{border-color:#ffd23c;color:#ffd23c}
+#bFire{right:calc(30px + env(safe-area-inset-right));bottom:110px;width:92px;height:92px;font-size:14px;background:rgba(160,30,30,.5)}
+#bJump{right:calc(135px + env(safe-area-inset-right));bottom:70px;width:68px;height:68px}
+#bUse{right:calc(30px + env(safe-area-inset-right));bottom:215px;width:64px;height:64px;background:rgba(30,90,160,.5)}
+#bSprint{right:calc(140px + env(safe-area-inset-right));bottom:150px;width:58px;height:58px}
+#bCam{right:calc(110px + env(safe-area-inset-right));bottom:230px;width:56px;height:56px;display:none}
+#bUp{right:calc(215px + env(safe-area-inset-right));bottom:150px;width:58px;height:58px;display:none;font-size:22px}
+#bDown{right:calc(215px + env(safe-area-inset-right));bottom:80px;width:58px;height:58px;display:none;font-size:22px}
+#bBoom{right:calc(100px + env(safe-area-inset-right));top:70px;width:60px;height:60px;display:none;background:rgba(200,40,20,.6)}
+.eb{width:50px;height:46px;border-radius:9px;border:1px solid rgba(255,255,255,.4);background:rgba(18,22,30,.65);color:#fff;font-size:20px;pointer-events:auto}
+/* Menü */
+#menu{position:fixed;inset:0;background:rgba(5,8,14,.82);z-index:40;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+#menu .box{width:min(720px,94vw);max-height:92vh;overflow:auto;background:rgba(24,28,38,.95);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:16px 18px}
+#menu h2{margin:0 0 8px;font-size:22px}#menu h3{margin:12px 0 6px;font-size:14px;color:#fd6;text-transform:uppercase;letter-spacing:1px}
+#menu .row{display:flex;flex-wrap:wrap;gap:6px}
+#menu button{background:#2d3445;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:9px 12px;font:inherit;font-size:14px}
+#menu button.sel{background:#7a5a10;border-color:#ffd23c}
+#menu p{font-size:13px;opacity:.85;line-height:1.45;margin:4px 0}
+#mClose{float:right;font-size:16px!important}
+/* Start */
+#start{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(10,14,24,.55),rgba(10,14,24,.85))}
+#start .box{text-align:center;max-width:680px;padding:20px}
+#start h1{font-size:46px;margin:0 0 4px;letter-spacing:2px;text-shadow:0 4px 0 #b8261c,0 8px 18px rgba(0,0,0,.6)}
+#start .sub{opacity:.85;margin-bottom:12px}
+#ctrl{font-size:13px;opacity:.8;line-height:1.5;margin:10px 0 16px}
+#go{display:none;font-size:22px;font-weight:800;padding:14px 40px;border-radius:12px;border:0;background:#ffd23c;color:#222;box-shadow:0 5px 0 #a07a10}
+#load{font-size:16px;margin:10px}
+#err{position:fixed;left:0;top:0;right:0;z-index:99;background:rgba(150,0,0,.85);font:12px monospace;white-space:pre-wrap;display:none;max-height:30vh;overflow:auto;padding:4px;pointer-events:none}
 </style>
 </head>
 <body>
-<div id="hud">
-  <div id="cross"></div>
-  <div id="tl">$ <span id="money">0</span></div>
-  <div id="hp"><div id="hpbar"></div></div>
-  <div id="stars"></div>
-  <div id="weap"></div>
-  <div id="msg"></div>
-  <div id="hint"></div>
-  <canvas id="map" width="96" height="96"></canvas>
-</div>
+<div id="cross" class="hud"></div>
+<div id="topL" class="hud"><div id="hp"><div id="hpbar"></div></div><div id="money">$ 0</div><div id="stars"></div><div id="clock"></div><div id="tname"></div></div>
+<canvas id="mini" width="150" height="150"></canvas>
+<button id="bMenu">☰</button>
+<div id="msg" class="hud"></div>
+<div id="hint" class="hud"></div>
+<div id="vhud" class="hud"></div>
+<div id="red"></div>
+<div id="fps" class="hud"></div>
 <div id="touch">
-  <div id="look"></div>
-  <div id="joy"><div id="knob"></div></div>
-  <div class="tb" id="bFire" style="right:30px;bottom:110px;width:84px;height:84px;background:#f336">FEUER</div>
-  <div class="tb" id="bJump" style="right:130px;bottom:30px">SPRUNG</div>
-  <div class="tb" id="bCar" style="right:30px;bottom:20px">AUTO</div>
-  <div class="tb" id="bWeap" style="right:130px;bottom:110px">WAFFE</div>
+  <div id="joyZone"><div id="joyBase"><div id="knob"></div></div></div>
+  <div id="lookZone"></div>
+  <div id="bFire" class="tb">FEUER</div>
+  <div id="bJump" class="tb">SPRUNG</div>
+  <div id="bUse" class="tb">AKTION</div>
+  <div id="bSprint" class="tb">RENNEN</div>
+  <div id="bCam" class="tb">KAMERA</div>
+  <div id="bUp" class="tb">▲</div>
+  <div id="bDown" class="tb">▼</div>
+  <div id="bBoom" class="tb">ZÜNDEN</div>
 </div>
-<div id="start">
+<div id="elev"><button class="eb" id="bElUp">▲</button><div id="elevN">0</div><button class="eb" id="bElDn">▼</button></div>
+<div id="tools"></div>
+<div id="menu"><div class="box">
+  <button id="mClose">✕ Weiter</button>
+  <h2>Würfel-Stadt</h2>
+  <h3>Grafik</h3><div class="row" id="mQual"></div>
+  <h3>Wetter</h3><div class="row" id="mWeather"></div>
+  <h3>Tageszeit</h3><div class="row" id="mTime"></div>
+  <h3>Fahrzeug erscheinen lassen</h3><div class="row" id="mVeh"></div>
+  <h3>Objekte</h3><div class="row" id="mProps"></div>
+  <h3>Sonstiges</h3><div class="row"><button id="mFps">FPS-Anzeige</button><button id="mHeal">Heilen &amp; Fahndung löschen</button></div>
+  <h3>Hilfe</h3>
+  <p>Alles besteht aus 25-cm-Würfeln und lässt sich zerstören. Wände brechen Stück für Stück, Gebäude ohne Halt stürzen ein, Glas splittert, Fässer und Tankstellen explodieren, Feuer breitet sich aus.</p>
+  <p>Werkzeuge: Hammer, Pistole, Gewehr, Schrotflinte, Raketenwerfer, Granaten, Sprengladungen (mit ZÜNDEN/G auslösen), Mega-Bombe, Flammenwerfer, Greifer (packen und werfen), Seil (zwei Punkte verbinden).</p>
+  <p>Fahrzeuge: an ein Fahrzeug gehen und AKTION/E drücken. Flugzeug: ▲ Schub, Joystick hoch/runter = Nase, links/rechts = Rollen. Hubschrauber: ▲▼ Höhe, Joystick neigen, rechts wischen = drehen. Panzer: FEUER schießt, Kamera zielt. Bagger: FEUER gräbt. Feuerwehr: FEUER spritzt Wasser und löscht.</p>
+  <p>Flughafen im Nordosten, Hafen im Südosten, Fluss mit Brücken in der Mitte, Hochstraße im Norden. Karte antippen = große Karte, dort tippen = Teleport.</p>
+</div></div>
+<div id="start"><div class="box">
   <h1>WÜRFEL-STADT</h1>
-  <p>Eine riesige Stadt komplett aus Würfeln. Alles ist zerstörbar: Häuser stürzen ein, Autos explodieren.
-  Flughafen, Polizeiwache, Park, Hochhäuser. Wer Leute umnietet, bekommt Fahndungssterne und die Polizei kommt.</p>
-  <p id="ctrl"></p>
+  <div class="sub">Riesige zerstörbare Voxel-Stadt · 768 × 768 m · Flughafen · Hafen · Polizei</div>
+  <div id="ctrl"></div>
+  <div id="load">Lade …</div>
   <button id="go">SPIELEN</button>
-</div>
+</div></div>
+<div id="err"></div>
 <script src="three.min.js"></script>
-<script src="game.js"></script>
+<script src="js/core.js"></script>
+<script src="js/render.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/models.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/life.js"></script>
+<script src="js/game.js"></script>
 </body>
 </html>
