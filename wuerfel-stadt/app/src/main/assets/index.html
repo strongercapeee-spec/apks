@@ -53,6 +53,24 @@ canvas{display:block}
 #bDown{right:calc(215px + env(safe-area-inset-right));bottom:80px;width:58px;height:58px;display:none;font-size:22px}
 #bBoom{right:calc(100px + env(safe-area-inset-right));top:70px;width:60px;height:60px;display:none;background:rgba(200,40,20,.6)}
 .eb{width:50px;height:46px;border-radius:9px;border:1px solid rgba(255,255,255,.4);background:rgba(18,22,30,.65);color:#fff;font-size:20px;pointer-events:auto}
+@media (max-height:500px){
+#mini{width:112px;height:112px}
+#bMenu{right:calc(130px + env(safe-area-inset-right));width:40px;height:40px}
+#bFire{right:calc(20px + env(safe-area-inset-right));bottom:96px;width:84px;height:84px}
+#bUse{right:calc(118px + env(safe-area-inset-right));bottom:120px;width:58px;height:58px}
+#bJump{right:calc(118px + env(safe-area-inset-right));bottom:44px;width:62px;height:62px}
+#bSprint{right:calc(192px + env(safe-area-inset-right));bottom:64px;width:54px;height:54px}
+#bCam{right:calc(192px + env(safe-area-inset-right));bottom:134px;width:52px;height:52px}
+#bUp{right:calc(258px + env(safe-area-inset-right));bottom:150px;width:52px;height:52px}
+#bDown{right:calc(258px + env(safe-area-inset-right));bottom:88px;width:52px;height:52px}
+#bBoom{top:128px;right:calc(30px + env(safe-area-inset-right));width:54px;height:54px}
+#tools{left:40%;max-width:50vw}
+.tool{min-width:48px;height:46px}.tool .ti{font-size:18px}
+#topL{font-size:13px}#money{font-size:15px}#stars span{font-size:15px}
+#msg{font-size:20px;top:18%}
+#vhud{bottom:62px}
+#joyBase{width:116px;height:116px}#knob{left:33px;top:33px}
+}
 /* Menü */
 #menu{position:fixed;inset:0;background:rgba(5,8,14,.82);z-index:40;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
 #menu .box{width:min(720px,94vw);max-height:92vh;overflow:auto;background:rgba(24,28,38,.95);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:16px 18px}

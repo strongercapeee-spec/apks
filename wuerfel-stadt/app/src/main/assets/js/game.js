@@ -645,6 +645,7 @@ function hud(dt) {
 let menuOpen = false, showFps = false;
 function toggleMenu() {
   menuOpen = !menuOpen; $('menu').style.display = menuOpen ? 'flex' : 'none';
+  if (menuOpen) { [...$('mQual').children].forEach((c, k) => c.classList.toggle('sel', k === G.quality)); [...$('mWeather').children].forEach(c => c.classList.toggle('sel', c.textContent.toLowerCase() === G.world.weather)); }
   if (menuOpen && locked) document.exitPointerLock();
 }
 $('bMenu').addEventListener('click', toggleMenu);
