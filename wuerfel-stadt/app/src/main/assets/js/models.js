@@ -216,7 +216,7 @@ def('airliner', () => {
   for (let x = cx - 22; x < cx + 22; x++) { const s = Math.abs(x - cx + 0.5); for (let z = Math.floor(s * 0.3); z < 14 - s * 0.2; z++) g.set(x, 21, z, B.WHITE); }
   g.fill(cx - 1, 0, 120, cx + 1, 6, 122, B.METALD);
   g.fill(cx - 9, 0, 70, cx - 7, 6, 72, B.METALD); g.fill(cx + 7, 0, 70, cx + 9, 6, 72, B.METALD);
-  return { g, vs: VA, wheels: [{ x: -8, y: 1.5, z: 71, r: 1.5, steer: false, drive: false }, { x: 8, y: 1.5, z: 71, r: 1.5, steer: false, drive: false }, { x: 0, y: 1.5, z: 121, r: 1.5, steer: true, drive: false }], mass: 60000, plane: true, thrust: 330000, vCruise: 65, vMax: 120, name: 'Passagierflugzeug', airliner: true };
+  return { g, vs: VA, wheels: [{ x: -8, y: 1.5, z: 71, r: 1.5, steer: false, drive: false }, { x: 8, y: 1.5, z: 71, r: 1.5, steer: false, drive: false }, { x: 0, y: 1.5, z: 121, r: 1.5, steer: true, drive: false }], mass: 60000, plane: true, thrust: 600000, vCruise: 56, vMax: 120, name: 'Passagierflugzeug', airliner: true };
 });
 G.vehicleModel = function (type) { const m = MODELS[type](); m.vs = m.vs || VV; m.type = type; return m; };
 G.vehicleTypes = Object.keys(MODELS);

@@ -9,10 +9,10 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 2500);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2200);
 scene.fog = new THREE.Fog(0xa8c8e8, 200, 900);
 const hemi = new THREE.HemisphereLight(0xdfefff, 0x5a5044, 0.6); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2dd, 1.0); scene.add(sun); scene.add(sun.target);
+const shDir = new THREE.Vector3(); const sun = new THREE.DirectionalLight(0xfff2dd, 1.0); scene.add(sun); scene.add(sun.target);
 sun.shadow.camera.left = -70; sun.shadow.camera.right = 70; sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70; sun.shadow.camera.near = 1; sun.shadow.camera.far = 500;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
 const flash = new THREE.PointLight(0xffaa55, 0, 60, 1.6); scene.add(flash);
@@ -546,10 +546,12 @@ G.updateCameraFX = function (dt) {
   const c = camera.position;
   sky.position.copy(c);
   updateRain(dt, c, wcur.rain);
-  if (renderer.shadowMap.enabled && G.sunDir) {
+  if (G.sunDir) {
     const p = G.player ? G.player.pos : c;
-    const tx = Math.round(p.x / 2) * 2, tz = Math.round(p.z / 2) * 2;
-    sun.target.position.set(tx, p.y, tz); sun.position.set(tx + G.sunDir.x * 200, p.y + G.sunDir.y * 200, tz + G.sunDir.z * 200);
+    // Schattenkamera nur in groben Schritten bewegen (sonst flimmern die Schatten ständig)
+    const tx = Math.round(p.x / 4) * 4, ty = Math.round(p.y / 4) * 4, tz = Math.round(p.z / 4) * 4;
+    if (shDir.lengthSq() === 0 || shDir.angleTo(G.sunDir) > 0.02) shDir.copy(G.sunDir);
+    sun.target.position.set(tx, ty, tz); sun.position.set(tx + shDir.x * 200, ty + shDir.y * 200, tz + shDir.z * 200);
   }
   UG.uC.value.set(G.player ? G.player.pos.x : c.x, G.player ? G.player.pos.z : c.z); UG.uR.value = Math.max(0, CM.R - 12);
   flash.intensity *= Math.max(0, 1 - dt * 7);

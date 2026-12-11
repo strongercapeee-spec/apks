@@ -44,7 +44,7 @@ class Vehicle {
     b.pos.set(x, y + 0.05, z).add(off); b.sync();
     this.count0 = b.count;
     this.S = m.plane ? 0.3 : 0.18;
-    this.wheels = m.wheels.map(w => ({ ...w, gx: m.g.sx / 2 + w.x, gy: w.y - (m.tracked ? 2 : 0), gz: w.z, rM: w.r * m.vs, spin: 0, ext: 0, contact: false }));
+    this.wheels = m.wheels.map(w => ({ ...w, gx: m.g.sx / 2 + w.x, gy: w.y - (m.tracked ? 2 : m.airliner ? 6 : 0), gz: w.z, rM: w.r * m.vs, spin: 0, ext: 0, contact: false }));
     for (const w of this.wheels) if (!w.hidden) { w.mesh = G.wheelMesh(w.r, m.wheelW || (m.plane ? 2 : 3)); b.mesh.add(w.mesh); }
     this.hp = 100; this.dead = false; this.driver = null; this.ai = null;
     this.inp = { thr: 0, steer: 0, brake: 0, hand: 0, pitch: 0, roll: 0, yaw: 0, up: 0 };
@@ -137,7 +137,8 @@ class Vehicle {
       const tot = Math.hypot(jLat, jLong);
       if (tot > maxJ) { jLat *= maxJ / tot; jLong *= maxJ / tot; }
       _d.copy(side).multiplyScalar(jLat).addScaledVector(fw, jLong);
-      _r.addScaledVector(up, w.rM * 0.6);
+      // Reifenkräfte nahe der Schwerpunkthöhe angreifen lassen: weniger Wanken/Kippen (wie tiefer Schwerpunkt)
+      _r.addScaledVector(up, -_r.dot(up) * (m.bike ? 0.5 : 0.8));
       b.applyImpulse(_d, _r);
       w.spin += vLong / w.rM * h;
     }
@@ -146,6 +147,11 @@ class Vehicle {
     if (ng && !m.bike && !m.tracked) { // Stabilisator: Wanken dämpfen, Überschlag bei normaler Fahrt vermeiden
       const wr = b.w.dot(fwd), tilt = right.y;
       b.w.addScaledVector(fwd, (-wr * 0.5 - tilt * 2.5) * Math.min(1, h * 10));
+    }
+    // Umgekippt und fast still: langsam wieder aufrichten
+    if (!m.plane && !m.heli && !this.dead) {
+      if (up.y < 0.45 && b.v.length() < 2.5) { this.flipT = (this.flipT || 0) + h; if (this.flipT > 1.5) { _a.copy(up).cross(UP); if (_a.lengthSq() < 1e-4) _a.copy(fwd); _a.normalize(); b.w.copy(_a).multiplyScalar(2.2); b.v.y = Math.max(b.v.y, 1.2); b.wake(); } }
+      else this.flipT = 0;
     }
     if (m.bike) {
       const roll = Math.asin(THREE.MathUtils.clamp(right.y, -1, 1));

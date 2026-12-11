@@ -4,7 +4,8 @@
 const { VS, GY, B, FLG } = G;
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const $ = (id) => document.getElementById(id);
-const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+const mq = (q) => { try { return matchMedia(q).matches; } catch (e) { return false; } };
+const touch = mq('(pointer: coarse)') || ((('ontouchstart' in window) || navigator.maxTouchPoints > 0) && !mq('(pointer: fine)'));
 G.touch = touch;
 
 // ---------- Spieler ----------
@@ -34,7 +35,9 @@ function safeSpot(p) { // freie Stelle auf Bodenhöhe suchen
 }
 function respawn() {
   P.dead = false; P.hp = 100; G.wanted = 0; G.money = Math.floor(G.money * 0.8);
-  P.pos.set(1074 * VS, GY * VS + 0.3, 1144 * VS); P.pos.y = safeSpot(P.pos); P.vel.set(0, 0, 0);
+  // in der Nähe des Todesorts wieder auftauchen (nicht quer durch die Stadt teleportieren)
+  P.pos.y = safeSpot(P.pos); P.vel.set(0, 0, 0); camY = null;
+  msg('Wiederbelebt', 2);
   for (const p of G.peds.slice()) if (p.cop) p.remove();
 }
 let currentElevator = null;
@@ -61,12 +64,23 @@ function updatePlayer(dt) {
   if (collides(P.pos.x, ny, P.pos.z)) {
     if (P.vel.y < 0) { if (P.vel.y < -15) G.hurtPlayer((-P.vel.y - 15) * 6, 'fall'); P.pos.y = Math.floor(ny / VS + 0.999) * VS; if (collides(P.pos.x, P.pos.y, P.pos.z)) P.pos.y = (Math.floor(ny / VS) + 1) * VS; P.onGround = true; }
     P.vel.y = 0;
-  } else { P.pos.y = ny; P.onGround = false; }
+  } else {
+    // Treppe/Bordstein abwärts: am Boden bleiben statt kurz zu fallen
+    let snapped = false;
+    if (P.onGround && P.vel.y <= 0 && !water) { for (const dn of [0.25, 0.5]) if (collides(P.pos.x, P.pos.y - dn - 0.01, P.pos.z)) { P.pos.y -= dn; snapped = dn > 0; P.vel.y = 0; break; } }
+    if (!snapped) { P.pos.y = ny; P.onGround = false; }
+  }
   // auf Körpern stehen / weggedrückt werden
   for (const b of G.bodies) {
     if (b.radius + 1.2 < b.pos.distanceTo(P.pos)) continue;
     const g = b.worldToGrid(new V3(P.pos.x, P.pos.y + 0.05, P.pos.z), new V3());
-    if (b.at(Math.floor(g.x), Math.floor(g.y), Math.floor(g.z))) { let k = 0; while (k++ < 40) { P.pos.y += b.vs; const g2 = b.worldToGrid(new V3(P.pos.x, P.pos.y + 0.05, P.pos.z), new V3()); if (!b.at(Math.floor(g2.x), Math.floor(g2.y), Math.floor(g2.z))) break; } P.vel.y = Math.max(0, P.vel.y); P.onGround = true; if (!b.kin) P.pos.addScaledVector(b.v, dt); }
+    if (b.at(Math.floor(g.x), Math.floor(g.y), Math.floor(g.z))) {
+      // nur kleine Stufen hochsteigen (max. 0,6 m) – sonst seitlich wegschieben statt hochzuteleportieren
+      let k = 0, free = false; const y0 = P.pos.y;
+      while (k++ < 24) { P.pos.y += b.vs; if (P.pos.y - y0 > 0.6) break; const g2 = b.worldToGrid(new V3(P.pos.x, P.pos.y + 0.05, P.pos.z), new V3()); if (!b.at(Math.floor(g2.x), Math.floor(g2.y), Math.floor(g2.z))) { free = true; break; } }
+      if (free) { P.vel.y = Math.max(0, P.vel.y); P.onGround = true; if (!b.kin) P.pos.addScaledVector(b.v, dt); }
+      else { P.pos.y = y0; const aw = P.pos.clone().sub(b.pos); aw.y = 0; if (aw.lengthSq() < 1e-4) aw.set(1, 0, 0); aw.normalize(); const nx = P.pos.x + aw.x * 0.12, nz = P.pos.z + aw.z * 0.12; if (!collides(nx, P.pos.y, nz)) { P.pos.x = nx; P.pos.z = nz; } }
+    }
     const gm = b.worldToGrid(new V3(P.pos.x, P.pos.y + 1, P.pos.z), new V3());
     if (b.at(Math.floor(gm.x), Math.floor(gm.y), Math.floor(gm.z))) {
       const bs = b.v.length(); if (!b.kin && bs > 5 && b.mass > 60 && !b.vehicle) G.hurtPlayer(Math.min(100, bs * Math.sqrt(b.mass) * 0.15) * dt * 10, 'crush');
@@ -85,7 +99,7 @@ function updatePlayer(dt) {
       if (P.pos.y < top + 0.05 && P.pos.y > top - 1.5) { P.pos.y = top; P.vel.y = Math.max(0, P.vel.y); P.onGround = true; }
     }
   }
-  if (P.pos.y < -10) P.pos.y = GY * VS + 5;
+  if (P.pos.y < -10) { P.pos.y = safeSpot(P.pos); P.vel.set(0, 0, 0); }
   P.bob += Math.hypot(P.vel.x, P.vel.z) * dt * 2;
   if (P.pos.distanceTo(lastStep) > 0.1) lastStep.copy(P.pos);
 }
@@ -115,7 +129,7 @@ G.exitVehicle = function (force) {
   const side = v.m.g.sx * v.m.vs / 2 + 0.7;
   let p = v.body.pos.clone().addScaledVector(v.right, -side);
   if (!force) { for (const s of [-side, side]) { const q = v.body.pos.clone().addScaledVector(v.right, s); const gy = G.groundY(Math.floor(q.x / VS), Math.floor(q.z / VS), Math.floor((q.y + 1) / VS)) * VS; if (!collides(q.x, gy, q.z)) { p = q; p.y = gy; break; } } }
-  else p.y = G.groundY(Math.floor(p.x / VS), Math.floor(p.z / VS), Math.floor((p.y + 2) / VS)) * VS;
+  else { p.copy(v.body.pos); p.y -= 0.5; let k = 0; while (collides(p.x, p.y, p.z) && k++ < 60) p.y += VS; }
   P.pos.copy(p); P.vel.copy(v.body.v).multiplyScalar(0.5);
   v.driver = null; v.inp.thr = 0; v.inp.steer = 0; v.inp.brake = v.m.plane ? 0 : 1; v.siren = false;
   if (v.m.plane) v.throttle = 0;
@@ -132,7 +146,7 @@ function enterVehicle(v) {
   if (v.m.heli) { v.axes(); v.yawT = Math.atan2(v.fwd.x, v.fwd.z); }
   if (was === 'ai' && v.type !== 'police') { const p = v.body.pos.clone(); const ped = G.spawnPed(p.x + 2, p.z, false); if (ped) { ped.panic = 10; ped.from = p; } }
   if (v.type === 'police' || v.type === 'tank') G.addWanted(1); else if (was === 'ai') G.addWanted(0.5);
-  P.camYaw = 0; P.camPitch = -0.2;
+  P.camYaw = 0; P.camPitch = -0.2; camTgtOK = false;
   msg(v.m.name, 1.5);
   updateButtons();
 }
@@ -376,7 +390,7 @@ G.onExplosion = function (p, r, opt) {
   G.panicAt(p, 70);
   if (opt.byPlayer) { let near = 0; for (const pd of G.peds) if (pd.pos.distanceTo(p) < 40) near++; if (near) G.addWanted(0.4); }
 };
-let shakeAmt = 0;
+let shakeAmt = 0, camY = null; const camTgt = new V3(); let camTgtOK = false;
 G.shake = (p, r) => { const d = p.distanceTo(G.camera.position); shakeAmt = Math.max(shakeAmt, Math.max(0, 1 - d / (r * 18)) * r * 0.08); };
 G.onLightning = function () {
   setTimeout(() => G.sound('thunder', P.pos, 1), 400 + Math.random() * 1500);
@@ -438,15 +452,24 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 cv.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
-  if (!locked && !touch) { try { cv.requestPointerLock(); } catch (er) { } }
+  if (!locked && !touch && !noLock) tryLock();
+  dragOn = true;
   if (e.button === 0) inp.fire = true;
   if (e.button === 2) { if (tool === 9 && held) useTool(); }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) inp.fire = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; lockT = performance.now(); });
+// Im eingebetteten Fenster (z. B. Artefakt) kann der Browser die Mauserfassung verbieten: dann Maus ziehen zum Umsehen
+let noLock = false;
+document.addEventListener('pointerlockerror', () => { if (!noLock) { noLock = true; msg('Maus gedrückt halten und ziehen zum Umsehen', 3); } });
+function tryLock() { try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { if (!noLock) { noLock = true; msg('Maus gedrückt halten und ziehen zum Umsehen', 3); } }); } catch (er) { noLock = true; } }
 let lockT = 0;
-addEventListener('mousemove', (e) => { if (locked && performance.now() - lockT > 150 && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { inp.lookX += e.movementX; inp.lookY += e.movementY; } });
+addEventListener('mousemove', (e) => {
+  if (locked) { if (performance.now() - lockT > 150 && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { inp.lookX += e.movementX; inp.lookY += e.movementY; } }
+  else if (started && !menuOpen && !touch && e.buttons && dragOn) { inp.lookX += e.movementX * 1.4; inp.lookY += e.movementY * 1.4; }
+});
+let dragOn = false; addEventListener('mouseup', () => { dragOn = false; });
 addEventListener('wheel', (e) => { if (started && !menuOpen) setTool((tool + (e.deltaY > 0 ? 1 : TOOLS.length - 1)) % TOOLS.length); });
 // Touch
 const joy = { id: null, cx: 0, cy: 0, x: 0, y: 0 }, look = { id: null, x: 0, y: 0 };
@@ -511,7 +534,9 @@ function updateCamera(dt) {
   if (!P.vehicle) {
     P.yaw -= lx; P.pitch = THREE.MathUtils.clamp(P.pitch - ly, -1.5, 1.5);
     const bob = P.onGround ? Math.sin(P.bob * 3) * 0.04 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 4) : 0;
-    cam.position.set(P.pos.x, P.pos.y + EYE + bob, P.pos.z);
+    // Stufen/Bodenkorrekturen weich ausgleichen (kein Zittern)
+    const ty = P.pos.y + EYE; if (camY === null || Math.abs(ty - camY) > 1.2) camY = ty; else camY += (ty - camY) * Math.min(1, dt * 16);
+    cam.position.set(P.pos.x, camY + bob, P.pos.z);
     cam.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   } else {
     const v = P.vehicle, b = v.body;
@@ -531,13 +556,17 @@ function updateCamera(dt) {
     } else {
       const size = Math.max(v.m.g.sz, v.m.g.sx) * v.m.vs;
       const dist = 3 + size * 1.25, yaw = yawV + P.camYaw, pitch = P.camPitch;
-      const tgt = b.pos.clone(); tgt.y += size * 0.25 + 0.8;
+      const raw = b.pos.clone(); raw.y += size * 0.25 + 0.8;
+      if (!camTgtOK || camTgt.distanceTo(raw) > 30) camTgt.copy(raw); else { camTgt.x = raw.x; camTgt.z = raw.z; camTgt.y += (raw.y - camTgt.y) * Math.min(1, dt * 8); }
+      camTgtOK = true; const tgt = camTgt.clone();
       const off = new V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch) - 0.15, Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(-dist);
       let want = tgt.clone().add(off);
       // Kamera nicht in Wände
       const dir = want.clone().sub(tgt), L = dir.length(); dir.normalize();
       const hit = G.rayVox(tgt, dir, L); if (hit) want = tgt.clone().addScaledVector(dir, Math.max(1, hit.t - 0.3));
-      cam.position.lerp(want, Math.min(1, dt * 10));
+      // Kamera ist hinter dem Fahrzeug relativ zu dessen Bewegung; schnelle Flieger nicht hinterherhinken lassen
+      cam.position.addScaledVector(b.v, dt);
+      cam.position.lerp(want, Math.min(1, dt * 8));
       cam.lookAt(tgt);
       if (!touch && !locked) { } // Kamera folgt Fahrzeug
       if (!v.turret && !v.m.digger) P.camYaw *= 1 - Math.min(1, dt * (Math.abs(lx) > 0 ? 0 : 0.6));
@@ -663,10 +692,30 @@ function buildMenu() {
   const vs = $('mVeh'); vs.innerHTML = '';
   const names = { sedan: 'Limousine', sports: 'Sportwagen', suv: 'Geländewagen', van: 'Transporter', police: 'Polizei', truck: 'LKW', bus: 'Bus', firetruck: 'Feuerwehr', bike: 'Motorrad', tank: 'Panzer', excavator: 'Bagger', heli: 'Hubschrauber', prop: 'Propellerflugzeug', airliner: 'Passagierjet' };
   G.vehicleTypes.forEach((ty) => { const b = document.createElement('button'); b.textContent = names[ty] || ty; b.onclick = () => spawnHere(ty); vs.appendChild(b); });
+  const air = $('mAir'); air.innerHTML = '';
+  [['✈ Jet auf Startbahn', 'airliner', false], ['✈ Propellerflugzeug auf Startbahn', 'prop', false], ['✈ Jet in der Luft', 'airliner', true], ['✈ Propeller in der Luft', 'prop', true], ['🚁 Hubschrauber am Flughafen', 'heli', false]].forEach(([n, ty, inAir]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { toggleMenu(); launchAir(ty, inAir); }; air.appendChild(b); });
   const pr = $('mProps'); pr.innerHTML = '';
   [['Kiste', 'crate'], ['Fass (explosiv)', 'barrel'], ['Container', 'dumpster'], ['Bank', 'bench'], ['Pylon', 'cone']].forEach(([n, ty]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { const d = aimDir(); const p = eye().addScaledVector(d, 4); G.spawnProp(ty, p.x, p.y, p.z, P.yaw).wake(); toggleMenu(); }; pr.appendChild(b); });
   $('mFps').onclick = () => { showFps = !showFps; $('fps').style.display = showFps ? 'block' : 'none'; $('mFps').classList.toggle('sel', showFps); };
   $('mHeal').onclick = () => { P.hp = 100; G.wanted = 0; for (const p of G.peds.slice()) if (p.cop) p.remove(); toggleMenu(); };
+}
+// Flugzeug direkt startklar: auf der Startbahn (Westende, Richtung Osten) oder schon in der Luft
+function launchAir(ty, inAir) {
+  if (P.vehicle) G.exitVehicle(true);
+  const heli = ty === 'heli';
+  const x = heli ? 600 : 545, z = heli ? 150 : 107.5;
+  // KI-Flieger/Fahrzeuge auf der Startbahn wegräumen
+  for (const v of G.vehicles.slice()) if (v.body.pos.distanceTo(new V3(x, v.body.pos.y, z)) < (ty === 'airliner' ? 75 : 40) && !inAir) { if (v.ai && v.ai.remove) v.ai.remove(); v.body.remove(); }
+  const gy = G.groundY(Math.floor(x / VS), Math.floor(z / VS), GY + 40) * VS;
+  const y = inAir ? gy + 260 : gy + 0.4;
+  const v = new G.Vehicle(ty, x, y, z, heli ? 0 : Math.PI / 2);
+  P.pos.set(x, y, z);
+  enterVehicle(v); v.axes();
+  if (inAir) { v.throttle = 0.85; v.body.v.copy(v.fwd).multiplyScalar(ty === 'airliner' ? 72 : 42); if (heli) v.body.v.set(0, 0, 0); }
+  else if (v.m.plane) v.throttle = 0;
+  P.cam = 0; camTgtOK = false;
+  const up = touch ? '▲' : 'Shift', dn = touch ? '▼' : 'Strg';
+  msg(heli ? up + ' = steigen, ' + dn + ' = sinken, Joystick = fliegen' : inAir ? 'In der Luft! Vor/Zurück = Nase runter/hoch, Links/Rechts = rollen, ' + up + '/' + dn + ' = Schub' : 'Startbahn: ' + up + ' halten = Vollgas, ab ' + (ty === 'airliner' ? '~200' : '~100') + ' km/h ZURÜCK ziehen = abheben', 6);
 }
 function spawnHere(ty) {
   const d = new V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
@@ -750,7 +799,7 @@ function gatherInput() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = Math.min(0.066, (now - last) / 1000); last = now;
   fpsA += (1 / Math.max(dt, 1e-3) - fpsA) * 0.05;
   if (started && !menuOpen && G.quality > 0 && autoQ) { lowT = fpsA < 22 ? lowT + dt : 0; if (lowT > 6) { lowT = 0; G.setQuality(G.quality - 1); msg('Grafik automatisch reduziert', 2); } }
   if (!started) { G.updateWorld(dt * 0.2); G.updateCameraFX(dt); G.renderer.render(G.scene, G.camera); return; }
@@ -761,8 +810,10 @@ function frame(now) {
   if (P.vehicle && !menuOpen) vehicleFire(dt);
   if (dt > 0) {
     updatePlayer(dt); grabUpdate(dt);
-    G.stepBodies(dt);
-    G.updateVehicles(dt); G.updateLife(dt); updateBurning(dt);
+    // Physik in Teilschritten (<= 1/50 s), damit Fahrzeuge auch bei niedriger FPS stabil bleiben
+    const nSub = Math.min(3, Math.ceil(dt / 0.021)), hs = dt / nSub;
+    for (let i = 0; i < nSub; i++) { G.stepBodies(hs); G.updateVehicles(hs); }
+    G.updateLife(dt); updateBurning(dt);
     updateProjs(dt); G.updateRopes(dt); G.updateFires(dt); G.updateChain(dt); G.updateIntegrity(); G.updateProps();
     G.updateDebris(dt); G.updateFX(dt); updateElevators(dt); updatePower(dt);
     for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].t -= dt; if (tracers[i].t <= 0) { G.scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); } }
@@ -811,13 +862,13 @@ function init() {
   $('go').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
     $('start').style.display = 'none'; started = true;
-    if (!touch) { try { cv.requestPointerLock(); } catch (e) { } }
+    if (!touch) tryLock();
     try { if (touch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { }); } catch (e) { }
     msg('Willkommen in Würfel-Stadt', 2.5);
   };
 }
 G.debugStart = () => { $('start').style.display = 'none'; started = true; };
-G.dbg = { nearestVehicle, useAction, enterVehicle, setTool };
+G.dbg = { launchAir, nearestVehicle, useAction, enterVehicle, setTool };
 window.addEventListener('error', (e) => { const el = $('err'); el.style.display = 'block'; el.textContent += (e.message || e) + ' @' + (e.lineno || '') + '\n'; });
 init();
 })();
