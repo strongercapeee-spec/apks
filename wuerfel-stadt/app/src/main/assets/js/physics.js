@@ -24,6 +24,7 @@ class Body {
     this.density = opt.density || 1800; this.massOverride = opt.mass || 0; this.inertiaScale = opt.inertiaScale || 1;
     this.mesh = new THREE.Group(); this.inner = new THREE.Group(); this.mesh.add(this.inner);
     this.breakable = opt.breakable !== false; this.lastBreak = 0; this.floaty = opt.floaty || 0.6;
+    if (opt.sharedGeo) this.sharedGeo = opt.sharedGeo;
     this.recompute(); this.rebuildMesh();
     G.scene.add(this.mesh);
     bodies.push(this);
@@ -369,7 +370,7 @@ function checkIntegrity(seeds) {
       const k = st.pop();
       const y = Math.floor(k / 16777216), r = k - y * 16777216, z = Math.floor(r / 4096), x = r - z * 4096;
       if (y <= GY) { grounded = true; break; }
-      if (vis.size > 150000) { grounded = true; bigCheck(sx, sy, sz); break; }
+      if (vis.size > 50000) { grounded = true; bigCheck(sx, sy, sz); break; }
       // Reihenfolge: zuletzt gepusht = zuerst besucht -> nach unten bevorzugen
       const nb = [[x, y + 1, z], [x + 1, y, z], [x - 1, y, z], [x, y, z + 1], [x, y, z - 1], [x, y - 1, z]];
       for (const [a, b2, c] of nb) {
@@ -388,12 +389,12 @@ function checkIntegrity(seeds) {
 }
 // Große Gebäude: Tragfähigkeit über die Grundfläche prüfen (die Voxelsuche wäre zu groß)
 function buildingAt(x, z) { for (const b of G.buildings) if (x >= b.x0 && x < b.x0 + b.w && z >= b.z0 && z < b.z0 + b.d) return b; return null; }
-function layerCount(b, y) { let n = 0; for (let z = b.z0; z < b.z0 + b.d; z++) for (let x = b.x0; x < b.x0 + b.w; x++) if (G.get(x, y, z)) n++; return n; }
+function layerCount(b, y) { let n = 0; for (let z = b.z0; z < b.z0 + b.d; z += 2) for (let x = b.x0 + (z & 2 ? 1 : 0); x < b.x0 + b.w; x += 2) if (G.get(x, y, z)) n++; return n; } // Stichprobe (jedes 4. Voxel)
 function noteLayers(x0, y0, z0, x1, y1, z1) { // vor der Zerstörung: Querschnitte der betroffenen Gebäudeetagen merken
   for (const b of G.buildings) {
     if (x1 < b.x0 || x0 > b.x0 + b.w || z1 < b.z0 || z0 > b.z0 + b.d) continue;
     if (!b.layers) b.layers = new Map();
-    for (let y = Math.max(GY + 2, Math.floor(y0) - 10); y <= y1 + 10; y++) refLayer(b, y);
+    for (let y = Math.max(GY + 2, Math.floor(y0) - 10); y <= Math.min(y1 + 10, GY + 2 + (b.h || 400)); y++) refLayer(b, y);
   }
 }
 function refLayer(b, y) { if (!b.layers.has(y)) b.layers.set(y, layerCount(b, y)); return b.layers.get(y); }

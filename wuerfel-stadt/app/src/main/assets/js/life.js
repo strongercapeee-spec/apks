@@ -181,11 +181,11 @@ function spawnTraffic() {
 
 // ---------- geparkte Fahrzeuge ----------
 function updateParked() {
-  const pp = G.player.pos;
+  const pp = G.player.pos; let spawnLeft = 2; // pro Durchlauf nur wenige erzeugen (sonst Ruckler)
   for (const pv of G.parkedVeh) {
     const x = M(pv.x), z = M(pv.z), d = Math.hypot(x - pp.x, z - pp.z);
-    if (!pv.spawned && d < 140) {
-      pv.spawned = true;
+    if (!pv.spawned && d < 140 && spawnLeft > 0) {
+      pv.spawned = true; spawnLeft--;
       const gy = G.groundY(pv.x, pv.z, GY + 20);
       const v = new G.Vehicle(pv.type, x, gy * VS, z, pv.ang);
       v.parked = pv; v.body.sleep = true; pv.v = v;
@@ -444,22 +444,34 @@ class Flyer { // KI-Flugzeuge und Hubschrauber, kinematisch gesteuert bis zum Ab
         if (target && Math.hypot(target.x - b.pos.x, target.z - b.pos.z) < 4) { this.path.shift(); target = this.path[0]; }
         if (!target) { if (this.state === 'taxi') { this.state = 'roll'; } else { this.state = 'park'; this.timer = 40 + Math.random() * 40; } }
       }
-      if (this.state === 'roll') { target = new V3(1000, 0, 107.5); tSpeed = 80; if (this.speed > 62) { this.state = 'climb'; this.newRoute(); } }
-      if (this.state === 'climb' || this.state === 'fly') {
+      if (this.state === 'roll') { target = new V3(1000, 0, 107.5); tSpeed = 80; if (this.speed > 62) { this.state = 'climb'; } }
+      if (this.state === 'climb') { // geradeaus nach Osten steigen (über freiem Land)
+        target = new V3(1400, 170, 107.5); tSpeed = 70;
+        if (b.pos.x > 1050 || b.pos.y > 140) { this.state = 'fly'; this.newRoute(); this.wpT = 0; }
+      }
+      if (this.state === 'fly') {
         target = this.wp[0]; tSpeed = 70;
-        if (target && b.pos.distanceTo(target) < 60) { this.wp.shift(); target = this.wp[0]; }
-        if (!target) { this.state = 'approach'; this.wp = [new V3(-250, 120, 107.5), new V3(300, 40, 107.5), new V3(548, 8.2, 107.5)]; target = this.wp[0]; }
+        this.wpT = (this.wpT || 0) + dt;
+        if (target && (b.pos.distanceTo(target) < 160 || this.wpT > 45)) { this.wp.shift(); target = this.wp[0]; this.wpT = 0; }
+        if (!target) { this.state = 'approach'; this.wpT = 0; }
       }
-      if (this.state === 'approach') {
-        target = this.wp[0]; tSpeed = this.wp.length <= 1 ? 58 : 66;
-        if (target && b.pos.distanceTo(target) < (this.wp.length === 1 ? 12 : 50)) { this.wp.shift(); target = this.wp[0]; }
-        if (!target) { this.state = 'land'; }
+      if (this.state === 'approach') { // zum Anflugpunkt weit im Osten, in sicherer Höhe
+        target = new V3(1550, 160, 107.5); tSpeed = 70; this.wpT = (this.wpT || 0) + dt;
+        if (Math.hypot(b.pos.x - 1550, b.pos.z - 107.5) < 220 || this.wpT > 90) { this.state = 'final'; }
       }
-      if (this.state === 'land') { target = new V3(1000, 0, 107.5); tSpeed = 0; if (this.speed < 10) { this.state = 'taxiBack'; this.path = [new V3(b.pos.x + 20, 0, 107.5), new V3(740, 0, 107.5), new V3(740, 0, 140), new V3(this.home.x, 0, 140), new V3(this.home.x, 0, this.home.z)]; } }
+      if (this.state === 'final') { // Endanflug: auf Pistenachse ausrichten, Gleitpfad 3-4 Grad
+        tSpeed = 60;
+        target = new V3(b.pos.x - 400, 0, 107.5);
+        const gs = 8.2 + Math.max(0, b.pos.x - 752) * 0.07;
+        this.glide = Math.min(b.pos.y, gs);
+        if (b.pos.x < 755 && Math.abs(b.pos.z - 107.5) < 8) { this.state = 'land'; }
+        else if (b.pos.x < 700) { this.state = 'climb'; } // Durchstarten
+      }
+      if (this.state === 'land') { target = new V3(0, 0, 107.5); tSpeed = 0; if (this.speed < 10) { this.state = 'taxiBack'; this.path = [new V3(b.pos.x - 15, 0, 125), new V3(b.pos.x - 15, 0, 140), new V3(this.home.x, 0, 140), new V3(this.home.x, 0, this.home.z)]; } }
     } else if (this.kind === 'prop') {
       if (!this.wp.length) this.newRoute();
       target = this.wp[0]; tSpeed = 42;
-      if (target && b.pos.distanceTo(target) < 40) this.wp.shift();
+      this.wpT = (this.wpT || 0) + dt; if (target && (b.pos.distanceTo(target) < 60 || this.wpT > 40)) { this.wp.shift(); this.wpT = 0; }
     } else { // Hubschrauber
       if (this === heliCop && G.wanted >= 3) { const t = G.player.vehicle ? G.player.vehicle.body.pos : pp; target = new V3(t.x + Math.sin(this.t * 0.3 || 0) * 20, 0, t.z + 25); tSpeed = 25; this.shootT = (this.shootT || 2) - dt; if (this.shootT <= 0 && b.pos.distanceTo(t) < 80) { this.shootT = 0.15; const d = t.clone().add(new V3(0, 1, 0)).sub(b.pos).normalize(); d.x += (Math.random() - .5) * 0.08; d.z += (Math.random() - .5) * 0.08; G.fireBullet(b.pos.clone().addScaledVector(d, 4), d.normalize(), 150, { dmg: 6, hole: 0.4 }); G.sound && G.sound('rifle', b.pos, 0.5); } }
       else { if (!this.wp.length) this.newRoute(); target = this.wp[0]; tSpeed = 22; if (target && Math.hypot(target.x - b.pos.x, target.z - b.pos.z) < 30) this.wp.shift(); }
@@ -478,6 +490,12 @@ class Flyer { // KI-Flugzeuge und Hubschrauber, kinematisch gesteuert bis zum Ab
       const yr = THREE.MathUtils.clamp(dy * 1.5, -turn, turn);
       this.yaw += yr * dt;
       this.roll += ((onGround ? 0 : -yr * (this.kind === 'heli' ? 0.4 : 1.6)) - this.roll) * Math.min(1, dt * 2);
+      if (!onGround && this.state !== 'final' && this.state !== 'climb') { // nie unter die Dächer auf dem Weg sinken
+        let sa = this.safeAlt(target.x, target.z); for (const k of [0, 1, 2, 3.5]) sa = Math.max(sa, this.safeAlt(b.pos.x + this.vel.x * k, b.pos.z + this.vel.z * k));
+        const minY = sa + (this.kind === 'heli' ? 30 : 35);
+        if (target.y < minY) { target = target.clone(); target.y = minY; to.y = minY - b.pos.y; }
+        if (b.pos.y < minY - 6) this.speed *= 1 - Math.min(1, dt * 1.5); // erst steigen, dann weiterfliegen
+      }
       if (!onGround) {
         const hd = Math.hypot(to.x, to.z);
         const vy = THREE.MathUtils.clamp((target.y - b.pos.y) * 0.5, -this.speed * 0.25, this.speed * (this.kind === 'heli' ? 0.5 : 0.18));
@@ -486,10 +504,11 @@ class Flyer { // KI-Flugzeuge und Hubschrauber, kinematisch gesteuert bis zum Ab
       } else this.vel.y = 0;
     }
     this.vel.x = Math.sin(this.yaw) * this.speed; this.vel.z = Math.cos(this.yaw) * this.speed;
-    if (this.kind === 'airliner' && this.state === 'climb') this.vel.y = Math.max(this.vel.y, 6);
+    if (this.kind === 'airliner' && this.state === 'climb') this.vel.y = Math.max(this.vel.y, b.pos.y < 150 ? 6 : 0);
     const pitchT = this.kind === 'heli' ? this.speed * 0.012 : Math.atan2(this.vel.y, Math.max(10, this.speed));
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 2);
     b.pos.addScaledVector(this.vel, dt);
+    if (this.state === 'final') { b.pos.z += (107.5 - b.pos.z) * Math.min(1, dt * 0.35); b.pos.y += (this.glide - b.pos.y) * Math.min(1, dt * 0.8); this.vel.y = 0; let dy = -Math.PI / 2 - this.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; this.yaw += THREE.MathUtils.clamp(dy, -0.35 * dt, 0.35 * dt); }
     if (onGround) { const gy = G.groundY(Math.floor(b.pos.x / VS), Math.floor(b.pos.z / VS), GY + 4) * VS; const lift = (b.com.y) * v.m.vs + v.S * 0.4; b.pos.y = gy + lift; this.vel.y = 0; }
     b.q.setFromEuler(new THREE.Euler(this.kind === 'heli' ? this.pitch : -this.pitch, this.yaw, this.roll, 'YXZ'));
     b.v.copy(this.vel); b.sync();
@@ -518,8 +537,8 @@ class Flyer { // KI-Flugzeuge und Hubschrauber, kinematisch gesteuert bis zum Ab
 G.Flyer = Flyer;
 function spawnCopHeli() {
   const p = G.player.pos;
-  const v = new G.Vehicle('heli', p.x + 150, 80, p.z + 150, 0);
-  v.body.pos.y = 90; heliCop = new Flyer(v, 'heli'); heliCop.speed = 20;
+  const v = new G.Vehicle('heli', p.x + 150, 150, p.z + 150, 0);
+  v.body.pos.y = 150; heliCop = new Flyer(v, 'heli'); heliCop.speed = 20;
   const g = v.body.grid; for (let i = 0; i < g.length; i++) if (g[i] === B.C2 || g[i] === B.RED) g[i] = B.BLUE; v.body.rebuildMesh();
 }
 function initAir() {
@@ -531,7 +550,7 @@ function initAir() {
   // zusätzliche Flugzeuge in der Luft
   for (let i = 0; i < 2; i++) { const v = new G.Vehicle('airliner', 200 + i * 300, 170, -100 - i * 200, 0.5); v.body.pos.y = 170 + i * 30; const f = new Flyer(v, 'airliner'); f.state = 'fly'; f.speed = 70; f.newRoute(); f.home = new V3(650 - i * 40, 4, 175); }
   for (let i = 0; i < 2; i++) { const v = new G.Vehicle('prop', 100 + i * 400, 130, 300 + i * 200, i); v.body.pos.y = 130; const f = new Flyer(v, 'prop'); f.speed = 42; }
-  for (let i = 0; i < 2; i++) { const v = new G.Vehicle('heli', 300 + i * 250, 80, 400 - i * 150, i); v.body.pos.y = 80; const f = new Flyer(v, 'heli'); f.speed = 20; }
+  for (let i = 0; i < 2; i++) { const v = new G.Vehicle('heli', 300 + i * 250, 150, 400 - i * 150, i); v.body.pos.y = 150; const f = new Flyer(v, 'heli'); f.speed = 20; }
 }
 G.initLife = function () { initAir(); };
 
@@ -547,7 +566,7 @@ G.updateLife = function (dt) {
   trafT -= dt; pedT -= dt;
   const pp = G.player.pos;
   if (trafT <= 0) {
-    trafT = 0.5;
+    trafT = 0.25;
     if (traffic.length < G.trafficTarget) spawnTraffic();
     for (const d of traffic.slice()) if (d.v.body.pos.distanceTo(pp) > 190) d.remove();
     updateParked();

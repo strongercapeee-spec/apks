@@ -199,7 +199,7 @@ const colMesh = new Array(NCX * NCZ), colDirty = new Set();
 function buildChunk(k) {
   const old = meshes[k];
   if (old) { if (old.o) old.o.dispose(); if (old.g) old.g.dispose(); meshes[k] = null; }
-  const c = k % (NCX * NCZ); colDirty.add(c);
+  const c = k % (NCX * NCZ); if (colState[c] === 2) colDirty.add(c); // beim ersten Laden erst zusammenfügen, wenn die Säule fertig ist
   let data = G.CH[k]; if (data === undefined) data = G.genChunk(k);
   if (!data) return;
   padFar = chunkFar(k); if (padFar) farBuilt.add(k); else farBuilt.delete(k);
@@ -316,7 +316,7 @@ G.updateChunks = function (px, pz, dt) {
     for (const k of arr) {
       G.dirty.delete(k);
       const c = k % (NCX * NCZ);
-      if (colState[c] === 2 || colPin[c]) { buildChunk(k); if (colState[c] !== 2) colState[c] = 2; }
+      if (colState[c] === 2 || colPin[c]) { buildChunk(k); colDirty.add(c); }
       if (performance.now() - t0 > CM.budget) break;
     }
   }
@@ -325,9 +325,9 @@ G.updateChunks = function (px, pz, dt) {
   while (queue.length && performance.now() - t0 < CM.budget) {
     const k = queue.pop(); buildChunk(k); touched.add(k % (NCX * NCZ));
   }
-  for (const c of touched) if (colDone(c)) colState[c] = 2;
-  for (const c of colDirty) rebuildColumn(c);
-  colDirty.clear();
+  for (const c of touched) if (colDone(c)) { colState[c] = 2; colDirty.add(c); }
+  // Säulen zusammenfügen, aber das Zeitbudget beachten (Rest im nächsten Bild)
+  if (colDirty.size) { const tm = performance.now(); let n = 0; for (const c of colDirty) { colDirty.delete(c); rebuildColumn(c); n++; if (performance.now() - tm > CM.budget * 0.6 && n >= 1) break; } }
   function cd(k) { const c = k % (NCX * NCZ), cx = c % NCX, cz = (c / NCX) | 0, cy = (k / (NCX * NCZ)) | 0; const dx = (cx + .5) * 8 - px, dz = (cz + .5) * 8 - pz, dy = (cy + .5) * 8 - (G.player ? G.player.pos.y : 4); return dx * dx + dz * dz + dy * dy * 0.3; }
   return queue.length;
 };

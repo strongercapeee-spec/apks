@@ -23,10 +23,19 @@ const flashGeo = new THREE.BoxGeometry(0.35, 0.15, 0.25);
 const flashR = new THREE.MeshBasicMaterial({ color: 0xff2020 }), flashB = new THREE.MeshBasicMaterial({ color: 0x2050ff });
 const bladeMat = new THREE.MeshLambertMaterial({ color: 0x222226 });
 
+// Große Modelle zwischenspeichern: Gitter kopieren, Geometrie teilen (bis zur ersten Beschädigung)
+const MCACHE = {}, CACHED = { airliner: 1, prop: 1, heli: 1, tank: 1, excavator: 1, firetruck: 1, police: 1 };
+function modelFor(type) {
+  if (!CACHED[type]) return [G.vehicleModel(type), null];
+  let c = MCACHE[type];
+  if (!c) { const m = G.vehicleModel(type); const geo = G.meshGrid(m.g.g, m.g.sx, m.g.sy, m.g.sz); geo.shared = true; c = MCACHE[type] = { m, geo }; }
+  const m = Object.assign({}, c.m); const g = new G.Grid(c.m.g.sx, c.m.g.sy, c.m.g.sz); g.g.set(c.m.g.g); m.g = g;
+  return [m, c.geo];
+}
 class Vehicle {
   constructor(type, x, y, z, ang) {
-    const m = G.vehicleModel(type); this.m = m; this.type = type;
-    const opts = { kind: 'vehicle', mass: m.mass, inertiaScale: m.plane ? 1.6 : (m.bike ? 0.6 : 1.0), breakable: true };
+    const [m, geo] = modelFor(type); this.m = m; this.type = type;
+    const opts = { kind: 'vehicle', mass: m.mass, inertiaScale: m.plane ? 1.6 : (m.bike ? 0.6 : 1.0), breakable: true, sharedGeo: geo };
     const b = this.body = new G.Body(m.g.g, m.g.sx, m.g.sy, m.g.sz, m.vs, Object.assign(opts, {}));
     if (m.airliner) { /* Geometrie teilen, bis beschädigt */ }
     b.vehicle = this; b.friction = 0.55; b.angDamp = m.plane ? 0.8 : 0.5; b.floaty = 0.3;
@@ -197,7 +206,7 @@ class Vehicle {
     b.w.lerp(_a, Math.min(1, h * 5));
   }
   onHit(imp, other) {
-    if (this.body.kin) { if (imp > 2.5) this.makeDynamic(); return; }
+    if (this.body.kin) { if (this.flying) return; if (imp > 2.5) this.makeDynamic(); return; }
     const m = this.m;
     if ((m.plane || m.heli) && imp > (m.airliner ? 9 : 8) && !(this.grounded && imp < 12)) { this.hp = 0; this.destroy(); return; }
     if (imp > 7) { this.hp -= (imp - 7) * 3.5; if (G.sound) G.sound('crash', this.body.pos, Math.min(1, imp / 25)); }

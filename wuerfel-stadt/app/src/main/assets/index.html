@@ -81,8 +81,10 @@ canvas{display:block}
 #menu p{font-size:13px;opacity:.85;line-height:1.45;margin:4px 0}
 #mClose{float:right;font-size:16px!important}
 /* Start */
-#start{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(10,14,24,.55),rgba(10,14,24,.85))}
+#start{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;overflow-y:auto;background:linear-gradient(180deg,rgba(10,14,24,.55),rgba(10,14,24,.85))}
 #start .box{text-align:center;max-width:680px;padding:20px}
+@media (max-height:500px){#start{align-items:flex-start}#start .box{padding:8px}#start h1{font-size:30px}#start .sub{font-size:13px;margin-bottom:4px}#ctrl{font-size:11px;margin:4px 0 8px;line-height:1.35}#go{font-size:18px;padding:10px 32px}#load{margin:4px}}
+@media (max-height:300px){#ctrl{display:none}#start h1{font-size:24px}}
 #start h1{font-size:46px;margin:0 0 4px;letter-spacing:2px;text-shadow:0 4px 0 #b8261c,0 8px 18px rgba(0,0,0,.6)}
 #start .sub{opacity:.85;margin-bottom:12px}
 #ctrl{font-size:13px;opacity:.8;line-height:1.5;margin:10px 0 16px}
