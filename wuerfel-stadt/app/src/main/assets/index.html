@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Würfel-Stadt</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 0 #000}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #fff;border-radius:50%;opacity:.8}
+#tl{position:absolute;left:10px;top:8px;font-size:15px;font-weight:700}
+#stars{position:absolute;right:12px;top:6px;font-size:26px;letter-spacing:2px;color:#ffd23c}
+#hp{position:absolute;left:10px;top:30px;width:160px;height:12px;background:#0008;border:2px solid #000}
+#hpbar{height:100%;width:100%;background:#e33}
+#weap{position:absolute;right:12px;top:40px;font-size:16px;font-weight:700;text-align:right}
+#msg{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:34px;font-weight:900;color:#f33}
+#hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;opacity:.85;text-align:center}
+#map{position:absolute;right:10px;bottom:10px;width:120px;height:120px;border:2px solid #000;opacity:.85;image-rendering:pixelated}
+#start{position:fixed;inset:0;background:linear-gradient(#2a3a5a,#111);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;text-align:center;padding:16px}
+#start h1{font-size:44px;margin:0 0 6px;letter-spacing:2px}
+#start p{max-width:640px;opacity:.9;font-size:14px;line-height:1.5}
+#start button{font-size:22px;padding:12px 40px;border:0;border-radius:8px;background:#ffd23c;font-weight:900;margin-top:10px}
+#touch{position:fixed;inset:0;display:none}
+.tb{position:absolute;width:64px;height:64px;border-radius:50%;background:#fff3;border:2px solid #fff6;color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+#joy{position:absolute;left:30px;bottom:30px;width:130px;height:130px;border-radius:50%;background:#fff1;border:2px solid #fff4;pointer-events:auto}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#fff5}
+#look{position:absolute;right:0;top:0;width:55%;height:100%;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="cross"></div>
+  <div id="tl">$ <span id="money">0</span></div>
+  <div id="hp"><div id="hpbar"></div></div>
+  <div id="stars"></div>
+  <div id="weap"></div>
+  <div id="msg"></div>
+  <div id="hint"></div>
+  <canvas id="map" width="96" height="96"></canvas>
+</div>
+<div id="touch">
+  <div id="look"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div class="tb" id="bFire" style="right:30px;bottom:110px;width:84px;height:84px;background:#f336">FEUER</div>
+  <div class="tb" id="bJump" style="right:130px;bottom:30px">SPRUNG</div>
+  <div class="tb" id="bCar" style="right:30px;bottom:20px">AUTO</div>
+  <div class="tb" id="bWeap" style="right:130px;bottom:110px">WAFFE</div>
+</div>
+<div id="start">
+  <h1>WÜRFEL-STADT</h1>
+  <p>Eine riesige Stadt komplett aus Würfeln. Alles ist zerstörbar: Häuser stürzen ein, Autos explodieren.
+  Flughafen, Polizeiwache, Park, Hochhäuser. Wer Leute umnietet, bekommt Fahndungssterne und die Polizei kommt.</p>
+  <p id="ctrl"></p>
+  <button id="go">SPIELEN</button>
+</div>
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
