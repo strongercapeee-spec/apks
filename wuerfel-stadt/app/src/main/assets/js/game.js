@@ -136,7 +136,13 @@ function enterVehicle(v) {
 }
 function nearestVehicle(maxD) {
   let best = null, bd = maxD;
-  for (const v of G.vehicles) { if (v.dead) continue; const d = v.body.pos.distanceTo(P.pos) - v.body.radius * 0.6; if (d < bd) { bd = d; best = v; } }
+  const tp = new V3(P.pos.x, P.pos.y + 1, P.pos.z), g = new V3();
+  for (const v of G.vehicles) {
+    if (v.dead) continue; const b = v.body; if (b.pos.distanceTo(P.pos) > b.radius + 6) continue;
+    b.worldToGrid(tp, g); // Abstand zur Fahrzeug-Box
+    const dx = Math.max(0, -g.x, g.x - b.sx), dy = Math.max(0, -g.y, g.y - b.sy), dz = Math.max(0, -g.z, g.z - b.sz);
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * b.vs; if (d < bd) { bd = d; best = v; }
+  }
   return best;
 }
 function nearestDoor() {
@@ -156,14 +162,14 @@ function toggleDoor(d) {
 function useAction() {
   if (P.dead) return;
   if (P.vehicle) { const v = P.vehicle; if (v.m.plane || v.m.heli) { const sp = v.body.v.length(); if (sp > 6 && !v.grounded) { msg('Zum Aussteigen erst landen!', 1.2); return; } } G.exitVehicle(); updateButtons(); return; }
-  const v = nearestVehicle(3), d = nearestDoor();
+  const v = nearestVehicle(1.8), d = nearestDoor();
   if (v) { enterVehicle(v); return; }
   if (d) { toggleDoor(d); return; }
 }
 function contextHint() {
   if (P.dead) return '';
   if (P.vehicle) return '';
-  const v = nearestVehicle(3); if (v) return (touch ? '[E] ' : '[E] ') + v.m.name + ' fahren';
+  const v = nearestVehicle(1.8); if (v) return (touch ? '[E] ' : '[E] ') + v.m.name + ' fahren';
   const d = nearestDoor(); if (d) return '[E] Tür ' + (d.open ? 'schließen' : 'öffnen');
   if (currentElevator) return 'Aufzug: Etage ' + (Math.round((currentElevator.target - GY - 1) / 12)) + ' / ' + (currentElevator.floors - 1);
   return '';
@@ -433,8 +439,9 @@ cv.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) inp.fire = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; });
-addEventListener('mousemove', (e) => { if (locked) { inp.lookX += e.movementX; inp.lookY += e.movementY; } });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; lockT = performance.now(); });
+let lockT = 0;
+addEventListener('mousemove', (e) => { if (locked && performance.now() - lockT > 150 && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) { inp.lookX += e.movementX; inp.lookY += e.movementY; } });
 addEventListener('wheel', (e) => { if (started && !menuOpen) setTool((tool + (e.deltaY > 0 ? 1 : TOOLS.length - 1)) % TOOLS.length); });
 // Touch
 const joy = { id: null, cx: 0, cy: 0, x: 0, y: 0 }, look = { id: null, x: 0, y: 0 };
