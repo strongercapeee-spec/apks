@@ -46,7 +46,7 @@ function updatePlayer(dt) {
   const acc = P.onGround ? 14 : 3;
   P.vel.x += (wx - P.vel.x) * Math.min(1, dt * acc); P.vel.z += (wz - P.vel.z) * Math.min(1, dt * acc);
   const water = inWaterP();
-  if (water) { P.vel.y += (-2 - P.vel.y) * Math.min(1, dt * 2); if (inp.jump) P.vel.y = 3; }
+  if (water) { const surf = G.WL * VS, tv = P.pos.y + 1.35 < surf ? 1.6 : (inp.jump ? 2.5 : 0); P.vel.y += (tv - P.vel.y) * Math.min(1, dt * 3); }
   else P.vel.y -= G.GRAV * dt;
   if (inp.jump && P.onGround) { P.vel.y = 5.6; P.onGround = false; }
   // horizontal mit Stufen
@@ -69,6 +69,7 @@ function updatePlayer(dt) {
     if (b.at(Math.floor(g.x), Math.floor(g.y), Math.floor(g.z))) { let k = 0; while (k++ < 40) { P.pos.y += b.vs; const g2 = b.worldToGrid(new V3(P.pos.x, P.pos.y + 0.05, P.pos.z), new V3()); if (!b.at(Math.floor(g2.x), Math.floor(g2.y), Math.floor(g2.z))) break; } P.vel.y = Math.max(0, P.vel.y); P.onGround = true; if (!b.kin) P.pos.addScaledVector(b.v, dt); }
     const gm = b.worldToGrid(new V3(P.pos.x, P.pos.y + 1, P.pos.z), new V3());
     if (b.at(Math.floor(gm.x), Math.floor(gm.y), Math.floor(gm.z))) {
+      const bs = b.v.length(); if (!b.kin && bs > 5 && b.mass > 60 && !b.vehicle) G.hurtPlayer(Math.min(100, bs * Math.sqrt(b.mass) * 0.15) * dt * 10, 'crush');
       const away = P.pos.clone().sub(b.pos); away.y = 0; away.normalize();
       if (b.mass < 400 && !b.kin) { b.wake(); b.v.addScaledVector(away, -2); } else P.pos.addScaledVector(away, 0.08);
     }
@@ -650,7 +651,7 @@ $('bMenu').addEventListener('click', toggleMenu);
 $('mClose').addEventListener('click', toggleMenu);
 function buildMenu() {
   const q = $('mQual'); q.innerHTML = '';
-  ['Niedrig', 'Mittel', 'Hoch'].forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { G.setQuality(i); [...q.children].forEach((c, k) => c.classList.toggle('sel', k === i)); }; q.appendChild(b); });
+  ['Niedrig', 'Mittel', 'Hoch'].forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { G.setQuality(i); autoQ = false; [...q.children].forEach((c, k) => c.classList.toggle('sel', k === i)); }; q.appendChild(b); });
   const w = $('mWeather'); w.innerHTML = '';
   Object.keys(G.WEATHER).forEach((n) => { const b = document.createElement('button'); b.textContent = n[0].toUpperCase() + n.slice(1); b.onclick = () => { G.setWeather(n); [...w.children].forEach(c => c.classList.toggle('sel', c === b)); }; w.appendChild(b); });
   const t = $('mTime'); t.innerHTML = '';
@@ -727,7 +728,7 @@ function updateAudio(dt) {
 }
 
 // ---------- Hauptschleife ----------
-let started = false, last = performance.now();
+let started = false, last = performance.now(), lowT = 0, autoQ = true;
 function gatherInput() {
   let fx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
   let fy = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
@@ -748,6 +749,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   fpsA += (1 / Math.max(dt, 1e-3) - fpsA) * 0.05;
+  if (started && !menuOpen && G.quality > 0 && autoQ) { lowT = fpsA < 22 ? lowT + dt : 0; if (lowT > 6) { lowT = 0; G.setQuality(G.quality - 1); msg('Grafik automatisch reduziert', 2); } }
   if (!started) { G.updateWorld(dt * 0.2); G.updateCameraFX(dt); G.renderer.render(G.scene, G.camera); return; }
   if (menuOpen) dt = 0;
   gatherInput();

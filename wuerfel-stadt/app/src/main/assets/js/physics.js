@@ -353,9 +353,11 @@ function bake(b) {
 // ---------- Statik: freistehende Teile lösen sich ----------
 const integQ = [];
 G.queueIntegrity = (seeds) => { if (seeds.length) integQ.push(seeds); };
+G.integQLen = () => integQ.length; G._bigCheck = (x, y, z) => bigCheck(x, y, z); G._layer = (b, y) => layerCount(b, y);
 const KEY = (x, y, z) => x + z * 4096 + y * 16777216;
 function checkIntegrity(seeds) {
   const seen = new Set();
+  { const b = seeds.length >= 3 ? buildingAt(seeds[0], seeds[2]) : null; const now = performance.now(); if (b && b.layers && !b.collapsed && !(b.lastBig > now - 400)) { b.lastBig = now; bigCheck(seeds[0], seeds[1], seeds[2]); } }
   for (let si = 0; si < seeds.length; si += 3) {
     const sx = seeds[si], sy = seeds[si + 1], sz = seeds[si + 2];
     const k0 = KEY(sx, sy, sz);
@@ -366,7 +368,7 @@ function checkIntegrity(seeds) {
       const k = st.pop();
       const y = Math.floor(k / 16777216), r = k - y * 16777216, z = Math.floor(r / 4096), x = r - z * 4096;
       if (y <= GY) { grounded = true; break; }
-      if (vis.size > 150000) { grounded = true; break; }
+      if (vis.size > 150000) { grounded = true; bigCheck(sx, sy, sz); break; }
       // Reihenfolge: zuletzt gepusht = zuerst besucht -> nach unten bevorzugen
       const nb = [[x, y + 1, z], [x + 1, y, z], [x - 1, y, z], [x, y, z + 1], [x, y, z - 1], [x, y - 1, z]];
       for (const [a, b2, c] of nb) {
@@ -383,14 +385,38 @@ function checkIntegrity(seeds) {
     if (!grounded) detach(vis);
   }
 }
+// Große Gebäude: Tragfähigkeit über die Grundfläche prüfen (die Voxelsuche wäre zu groß)
+function buildingAt(x, z) { for (const b of G.buildings) if (x >= b.x0 && x < b.x0 + b.w && z >= b.z0 && z < b.z0 + b.d) return b; return null; }
+function layerCount(b, y) { let n = 0; for (let z = b.z0; z < b.z0 + b.d; z++) for (let x = b.x0; x < b.x0 + b.w; x++) if (G.get(x, y, z)) n++; return n; }
+function noteLayers(x0, y0, z0, x1, y1, z1) { // vor der Zerstörung: Querschnitte der betroffenen Gebäudeetagen merken
+  for (const b of G.buildings) {
+    if (x1 < b.x0 || x0 > b.x0 + b.w || z1 < b.z0 || z0 > b.z0 + b.d) continue;
+    if (!b.layers) b.layers = new Map();
+    for (let y = Math.max(GY + 2, Math.floor(y0) - 10); y <= y1 + 10; y++) refLayer(b, y);
+  }
+}
+function refLayer(b, y) { if (!b.layers.has(y)) b.layers.set(y, layerCount(b, y)); return b.layers.get(y); }
+function bigCheck(sx, sy, sz) {
+  const b = buildingAt(sx, sz); if (!b || b.collapsed || !b.layers) return;
+  let worst = 1, wy = -1;
+  for (let y = Math.max(GY + 2, sy - 10); y <= sy + 10; y++) { const ref = b.layers.get(y); if (!ref || ref < 30) continue; const r = layerCount(b, y) / ref; if (r < worst) { worst = r; wy = y; } }
+  if (wy < 0 || worst > 0.45) return;
+  b.collapsed = true;
+  const list = [];
+  for (let y = wy; y < Math.min(G.H, GY + 2 + (b.h || 400) + 60); y++) { let any = false; for (let z = b.z0 - 1; z <= b.z0 + b.d; z++) for (let x = b.x0 - 1; x <= b.x0 + b.w; x++) { const id = G.get(x, y, z); if (id) { list.push(x, y, z, id); any = true; } } if (!any && y > wy + 16) break; }
+  detachList(list, 26, true);
+}
 function detach(vis) {
   const list = [];
   for (const k of vis) { const y = Math.floor(k / 16777216), r = k - y * 16777216, z = Math.floor(r / 4096), x = r - z * 4096; const id = G.get(x, y, z); if (id) list.push(x, y, z, id); }
+  detachList(list, 20, false);
+}
+function detachList(list, cellSize, big) {
   const n = list.length / 4; if (!n) return;
   for (let i = 0; i < n; i++) G.set(list[i * 4], list[i * 4 + 1], list[i * 4 + 2], 0);
   // in Stücke teilen (große Teile zerbrechen realistisch)
   const groups = new Map();
-  const cell = n > 2500 ? 20 : 1e9;
+  const cell = n > 2500 ? cellSize : 1e9;
   for (let i = 0; i < n; i++) {
     const x = list[i * 4], y = list[i * 4 + 1], z = list[i * 4 + 2];
     const j = (G.hash3(x >> 3, y >> 3, z >> 3) - 0.5) * 8;
@@ -425,6 +451,7 @@ G.destroySphere = function (cx, cy, cz, r, opt) { // Meter
   opt = opt || {};
   const R = r / VS, gx = cx / VS, gy = cy / VS, gz = cz / VS, R2 = R * R;
   const vol = 4.19 * R * R * R, dp = Math.min(1, (opt.debris || 260) / Math.max(1, vol));
+  noteLayers(gx - R, gy - R, gz - R, gx + R, gy + R, gz + R);
   let removed = 0;
   for (let y = Math.max(1, Math.floor(gy - R)); y <= gy + R; y++) for (let z = Math.floor(gz - R); z <= gz + R; z++) for (let x = Math.floor(gx - R); x <= gx + R; x++) {
     const dx = x + .5 - gx, dy = y + .5 - gy, dz = z + .5 - gz, d2 = dx * dx + dy * dy + dz * dz;
