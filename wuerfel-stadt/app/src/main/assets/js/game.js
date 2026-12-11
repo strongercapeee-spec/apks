@@ -119,6 +119,7 @@ G.exitVehicle = function (force) {
   P.pos.copy(p); P.vel.copy(v.body.v).multiplyScalar(0.5);
   v.driver = null; v.inp.thr = 0; v.inp.steer = 0; v.inp.brake = v.m.plane ? 0 : 1; v.siren = false;
   if (v.m.plane) v.throttle = 0;
+  for (const c of v.body.inner.children) c.visible = true;
   P.vehicle = null; P.yaw = Math.atan2(-v.fwd.x, -v.fwd.z);
   sfx.engine(0);
 };
@@ -521,6 +522,7 @@ function updateCamera(dt) {
     if (v.m.digger) v.digPitch = THREE.MathUtils.clamp(-P.camPitch, -0.5, 1);
     v.axes();
     const yawV = Math.atan2(v.fwd.x, v.fwd.z);
+    for (const c of b.inner.children) if (c.userData.glass) c.visible = P.cam !== 1;
     if (P.cam === 1) {
       const s = v.seatWorld(new V3());
       cam.position.copy(s);

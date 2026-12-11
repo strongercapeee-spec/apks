@@ -96,6 +96,7 @@ class Body {
       if (!g) continue;
       const m = new THREE.Mesh(g, voxMat(this.vs, gl)); m.castShadow = !gl; m.receiveShadow = true;
       if (r.shared) m.userData.shared = true;
+      m.userData.glass = gl;
       this.inner.add(m);
     }
     this.inner.scale.setScalar(this.vs);

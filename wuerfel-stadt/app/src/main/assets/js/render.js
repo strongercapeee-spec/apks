@@ -261,9 +261,12 @@ G.onSet = (x, y, z) => {
   const c = (x >> 5) + (z >> 5) * NCX;
   if (!colPin[c]) {
     colPin[c] = 1;
-    for (const s of G.colS[c]) if (s.b && !s.b.damaged) { s.b.damaged = true; for (let cz = s.b.z0 >> 5; cz <= (s.b.z0 + s.b.d) >> 5; cz++) for (let cx = s.b.x0 >> 5; cx <= (s.b.x0 + s.b.w) >> 5; cx++) colPin[cx + cz * NCX] = 1; }
+    pinLoad.push(c);
+    for (const s of G.colS[c]) if (s.b && !s.b.damaged) { s.b.damaged = true; for (let cz = s.b.z0 >> 5; cz <= (s.b.z0 + s.b.d) >> 5; cz++) for (let cx = s.b.x0 >> 5; cx <= (s.b.x0 + s.b.w) >> 5; cx++) { colPin[cx + cz * NCX] = 1; pinLoad.push(cx + cz * NCX); } }
+    scanT = 0; // beschädigte Gebäude vollständig laden (sonst schweben Teile ohne LOD-Box)
   }
 };
+const pinLoad = [];
 function scan(px, pz) {
   const R = CM.R / VS, rc = Math.ceil(R / CS) + 1;
   const pcx = Math.floor(px / VS / CS), pcz = Math.floor(pz / VS / CS);
@@ -273,6 +276,7 @@ function scan(px, pz) {
     const c = cx + cz * NCX; if (colState[c]) return;
     colState[c] = 1; want.push(c);
   };
+  while (pinLoad.length) { const c = pinLoad.pop(); consider(c % NCX, (c / NCX) | 0); }
   for (let dz = -rc; dz <= rc; dz++) for (let dx = -rc; dx <= rc; dx++) {
     const cx = pcx + dx, cz = pcz + dz;
     const ddx = Math.max(0, Math.abs(dx) - 0.5) * CS, ddz = Math.max(0, Math.abs(dz) - 0.5) * CS;
