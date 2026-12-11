@@ -4,7 +4,7 @@
 const { VS, CS, WX, WZ, H, NCX, NCZ, NCY, GY, WL, PAL, FLG, B } = G;
 
 // ---------- Renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer: coarse)').matches, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
@@ -50,6 +50,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
 function makeVoxMat(vs, opts) {
   opts = opts || {};
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: !!opts.glass, opacity: opts.glass ? 0.5 : 1, depthWrite: !opts.glass, side: opts.side || THREE.FrontSide });
+  m.extensions = { derivatives: true };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uVS = { value: vs }; sh.uniforms.uGlow = U.uGlow; sh.uniforms.uPow = U.uPow; sh.uniforms.uTime = U.uTime; sh.uniforms.uEdge = { value: opts.edge === undefined ? 1 : opts.edge };
     sh.vertexShader = vsHead + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n' + vsBody);
@@ -58,11 +59,13 @@ function makeVoxMat(vs, opts) {
         vec3 vp = vWP / uVS;
         vec3 cell = floor(vp - vWN * 0.5);
         float hh = h3(cell);
-        diffuseColor.rgb *= 0.9 + 0.2 * hh;
+        // Details ausblenden, wenn ein Würfel kleiner als ~3 Pixel ist (verhindert Flimmern/Moiré in der Ferne)
+        vec3 fw3 = fwidth(vp); float dfade = clamp(1.6 - max(max(fw3.x, fw3.y), fw3.z) * 3.0, 0.0, 1.0);
+        diffuseColor.rgb *= 0.9 + 0.2 * mix(0.5, hh, dfade);
         vec3 fr = fract(vp); vec3 an = abs(vWN);
         vec2 uv = an.x > 0.5 ? fr.yz : (an.y > 0.5 ? fr.xz : fr.xy);
         vec2 ee = min(uv, 1.0 - uv);
-        diffuseColor.rgb *= mix(1.0, mix(0.8, 1.0, smoothstep(0.0, 0.09, min(ee.x, ee.y))), uEdge);
+        diffuseColor.rgb *= mix(1.0, mix(0.8, 1.0, smoothstep(0.0, 0.09, min(ee.x, ee.y))), uEdge * dfade);
         ${opts.glass ? `
         vec3 wc = floor(vWP / vec3(2.5, 3.0, 2.5));
         float lit = step(0.55, h3(wc)) * uGlow * vPow;
@@ -338,6 +341,7 @@ G.chunksNear = function (px, pz, r) { let n = 0; const rr = (r / VS / CS) ** 2; 
 const lodGeo = new THREE.BoxGeometry(1, 1, 1); lodGeo.translate(0, 0.5, 0);
 lodGeo.setAttribute('emi', new THREE.BufferAttribute(new Float32Array(lodGeo.attributes.position.count), 1));
 const lodMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+lodMat.extensions = { derivatives: true };
 lodMat.onBeforeCompile = (sh) => {
   sh.uniforms.uGlow = U.uGlow; sh.uniforms.uPow = U.uPow; sh.uniforms.uTime = U.uTime;
   sh.vertexShader = vsHead + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n' + vsBody);
@@ -349,6 +353,7 @@ lodMat.onBeforeCompile = (sh) => {
         float al = abs(vWN.x) > 0.5 ? vWP.z : vWP.x;
         float fy = fract(vWP.y / 3.0), fa = fract(al / 2.0);
         win = step(0.3, fy) * step(fy, 0.8) * step(0.2, fa);
+        float wf = clamp(max(fwidth(al / 2.0), fwidth(vWP.y / 3.0)) * 3.0 - 0.6, 0.0, 1.0); win = mix(win, 0.4, wf);
         lit = step(0.55, h3(floor(vec3(al / 2.0, vWP.y / 3.0, abs(vWN.x) > 0.5 ? vWP.x : vWP.z)))) * uGlow * vPow * win;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.42, 0.52), win * 0.85);
       } else diffuseColor.rgb *= 0.7;`)

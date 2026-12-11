@@ -203,7 +203,7 @@ class Vehicle {
     if (on && this.rotorSpeed > 0.9) b.v.y *= 1 - Math.min(1, h * 1.2); // Höhe halten
     if (!on) return;
     // Lage: Ziel-Neigung aus Steuerknüppel
-    this.yawT += -inp.yaw * h * 1.4;
+    this.yawT += -inp.yaw * h * 1.1;
     const tq = _q.setFromEuler(new THREE.Euler(inp.pitch * 0.38, this.yawT, -inp.roll * 0.38, 'YXZ'));
     const dq = tq.clone().multiply(b.q.clone().invert());
     if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }

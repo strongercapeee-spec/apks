@@ -147,7 +147,7 @@ function enterVehicle(v) {
   if (was === 'ai' && v.type !== 'police') { const p = v.body.pos.clone(); const ped = G.spawnPed(p.x + 2, p.z, false); if (ped) { ped.panic = 10; ped.from = p; } }
   if (v.type === 'police' || v.type === 'tank') G.addWanted(1); else if (was === 'ai') G.addWanted(0.5);
   P.camYaw = 0; P.camPitch = -0.2; camTgtOK = false;
-  msg(v.m.name, 1.5);
+  msg(v.m.heli ? v.m.name + ': ' + (touch ? '▲/▼ steigen/sinken, Joystick fliegen + drehen' : 'Shift/Strg steigen/sinken, W/S vor/zurück, A/D drehen') : v.m.plane ? v.m.name + ': ' + (touch ? '▲ Schub' : 'Shift Schub') + ', zurückziehen = hoch' : v.m.name, v.m.heli || v.m.plane ? 4 : 1.5);
   updateButtons();
 }
 const _bg = new V3();
@@ -520,7 +520,7 @@ function updateButtons() {
   const v = P.vehicle;
   $('bCam').style.display = v ? 'flex' : 'none';
   $('bUp').style.display = $('bDown').style.display = v && (v.m.plane || v.m.heli) ? 'flex' : 'none';
-  $('bJump').textContent = v ? (v.m.plane || v.m.heli ? 'RUDER' : 'HAND-\nBREMSE') : 'SPRUNG';
+  $('bJump').textContent = v ? (v.m.plane ? 'RUDER' : v.m.heli ? 'SEIT-\nLICH' : 'HAND-\nBREMSE') : 'SPRUNG';
   $('bFire').textContent = v ? (v.turret ? 'KANONE' : v.m.digger ? 'GRABEN' : v.m.hose ? 'WASSER' : (v.m.heli || (v.m.plane && !v.m.airliner)) ? 'MG' : (v.m.police || v.m.siren) ? 'SIRENE' : (tool >= 1 && tool <= 3 ? 'FEUER' : 'HUPE')) : (TOOLS[tool].id === 'grab' ? (held ? 'WERFEN' : 'GREIFEN') : 'FEUER');
   $('bSprint').style.display = v ? 'none' : 'flex';
 }
@@ -540,8 +540,6 @@ function updateCamera(dt) {
     cam.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   } else {
     const v = P.vehicle, b = v.body;
-    if (v.m.heli && !touch) { v.inp.yaw = THREE.MathUtils.clamp(lx * 8, -1, 1); }
-    else if (v.m.heli) v.inp.yaw = THREE.MathUtils.clamp(lx * 6, -1, 1);
     P.camYaw -= lx; P.camPitch = THREE.MathUtils.clamp(P.camPitch - ly, -1.2, 0.9);
     if (v.turret) { v.turretYaw = P.camYaw; v.barrelP = THREE.MathUtils.clamp(-P.camPitch * 0.8, -0.1, 0.4); }
     if (v.m.digger) v.digPitch = THREE.MathUtils.clamp(-P.camPitch, -0.5, 1);
@@ -715,7 +713,7 @@ function launchAir(ty, inAir) {
   else if (v.m.plane) v.throttle = 0;
   P.cam = 0; camTgtOK = false;
   const up = touch ? '▲' : 'Shift', dn = touch ? '▼' : 'Strg';
-  msg(heli ? up + ' = steigen, ' + dn + ' = sinken, Joystick = fliegen' : inAir ? 'In der Luft! Vor/Zurück = Nase runter/hoch, Links/Rechts = rollen, ' + up + '/' + dn + ' = Schub' : 'Startbahn: ' + up + ' halten = Vollgas, ab ' + (ty === 'airliner' ? '~200' : '~100') + ' km/h ZURÜCK ziehen = abheben', 6);
+  msg(heli ? up + ' = steigen, ' + dn + ' = sinken, ' + (touch ? 'Joystick hoch/runter = vor/zurück, links/rechts = drehen' : 'W/S = vor/zurück, A/D = drehen, Leertaste+A/D = seitlich') : inAir ? 'In der Luft! Vor/Zurück = Nase runter/hoch, Links/Rechts = rollen, ' + up + '/' + dn + ' = Schub' : 'Startbahn: ' + up + ' halten = Vollgas, ab ' + (ty === 'airliner' ? '~200' : '~100') + ' km/h ZURÜCK ziehen = abheben', 6);
 }
 function spawnHere(ty) {
   const d = new V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
@@ -793,7 +791,7 @@ function gatherInput() {
     const I = v.inp;
     // Fahrzeug-Achsen: lokales +x ist aus Fahrersicht links
     if (v.m.plane) { I.pitch = inp.fy; I.roll = -inp.fx; I.steer = -inp.fx; I.yaw = inp.jump ? -inp.fx : 0; I.up = inp.up; I.brake = 0; I.thr = 0; }
-    else if (v.m.heli) { I.pitch = inp.fy; I.roll = -inp.fx; I.up = inp.up; }
+    else if (v.m.heli) { I.pitch = inp.fy; I.yaw = inp.fx; I.roll = inp.jump ? -inp.fx : 0; if (inp.jump) I.yaw = 0; I.up = inp.up; }
     else { I.thr = inp.fy; I.steer = -inp.fx; I.hand = inp.jump ? 1 : 0; I.brake = 0; const sp = v.speed(); if (inp.fy < 0 && sp > 1) { I.brake = 1; I.thr = 0; } if (inp.fy > 0 && sp < -1) { I.brake = 1; I.thr = 0; } }
   }
 }
