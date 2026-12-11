@@ -27,9 +27,14 @@ G.hurtPlayer = function (d, why) {
     setTimeout(respawn, 3500);
   }
 };
+function safeSpot(p) { // freie Stelle auf Bodenhöhe suchen
+  const x0 = Math.floor(p.x / VS), z0 = Math.floor(p.z / VS);
+  for (let r = 0; r < 40; r += 2) for (let a = 0; a < 8; a++) { const x = x0 + Math.round(Math.cos(a * Math.PI / 4) * r), z = z0 + Math.round(Math.sin(a * Math.PI / 4) * r); const gy = G.groundY(x, z, GY + 12); if (gy <= GY + 3) { const y = gy * VS + 0.02; if (!collides(x * VS + 0.125, y, z * VS + 0.125)) { p.x = x * VS + 0.125; p.z = z * VS + 0.125; return y; } } }
+  return G.groundY(x0, z0, GY + 40) * VS + 0.05;
+}
 function respawn() {
   P.dead = false; P.hp = 100; G.wanted = 0; G.money = Math.floor(G.money * 0.8);
-  P.pos.set(1074 * VS, GY * VS + 0.3, 1144 * VS); P.vel.set(0, 0, 0);
+  P.pos.set(1074 * VS, GY * VS + 0.3, 1144 * VS); P.pos.y = safeSpot(P.pos); P.vel.set(0, 0, 0);
   for (const p of G.peds.slice()) if (p.cop) p.remove();
 }
 let currentElevator = null;
@@ -779,7 +784,7 @@ function init() {
   if (touch) setupTouch();
   G.CM.budget = 40;
   // Bodenhöhe am Start
-  P.pos.y = G.groundY(Math.floor(P.pos.x / VS), Math.floor(P.pos.z / VS), GY + 10) * VS + 0.05;
+  P.pos.y = safeSpot(P.pos);
   requestAnimationFrame(frame);
   preload(() => {
     G.CM.budget = G.quality === 2 ? 9 : 6;

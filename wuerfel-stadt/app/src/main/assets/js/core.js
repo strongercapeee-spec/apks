@@ -75,7 +75,7 @@ const HMAP = new Int16Array(192 * 192).fill(GY); // Höhenkarte 4 m Raster für 
 const colProps = new Map(), colVeh = new Map();
 G.colS = colS; G.colTop = colTop; G.HMAP = HMAP;
 function addS(s) {
-  s.x1 = Math.min(s.x1, WX); s.z1 = Math.min(s.z1, WZ); s.y1 = Math.min(s.y1, H);
+  s.x0 = Math.max(0, s.x0); s.z0 = Math.max(0, s.z0); s.x1 = Math.min(s.x1, WX); s.z1 = Math.min(s.z1, WZ); s.y1 = Math.min(s.y1, H);
   if (s.x1 <= s.x0 || s.z1 <= s.z0) return s;
   for (let cz = s.z0 >> 5; cz <= (s.z1 - 1) >> 5; cz++) for (let cx = s.x0 >> 5; cx <= (s.x1 - 1) >> 5; cx++) {
     const c = cx + cz * NCX; colS[c].push(s); if (s.y1 > colTop[c]) colTop[c] = s.y1;
