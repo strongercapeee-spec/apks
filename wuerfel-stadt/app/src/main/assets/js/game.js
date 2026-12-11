@@ -527,9 +527,9 @@ function updateCamera(dt) {
       else cam.rotation.set(-P.camPitch * 0.5 - 0.05, yawV + Math.PI + P.camYaw, 0, 'YXZ');
     } else {
       const size = Math.max(v.m.g.sz, v.m.g.sx) * v.m.vs;
-      const dist = 3 + size * 1.25, yaw = yawV + Math.PI + P.camYaw, pitch = P.camPitch;
+      const dist = 3 + size * 1.25, yaw = yawV + P.camYaw, pitch = P.camPitch;
       const tgt = b.pos.clone(); tgt.y += size * 0.25 + 0.8;
-      const off = new V3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch) + 0.15, Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(-dist);
+      const off = new V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch) - 0.15, Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(-dist);
       let want = tgt.clone().add(off);
       // Kamera nicht in Wände
       const dir = want.clone().sub(tgt), L = dir.length(); dir.normalize();
@@ -537,7 +537,7 @@ function updateCamera(dt) {
       cam.position.lerp(want, Math.min(1, dt * 10));
       cam.lookAt(tgt);
       if (!touch && !locked) { } // Kamera folgt Fahrzeug
-      P.camYaw *= 1 - Math.min(1, dt * (Math.abs(lx) > 0 ? 0 : 0.6));
+      if (!v.turret && !v.m.digger) P.camYaw *= 1 - Math.min(1, dt * (Math.abs(lx) > 0 ? 0 : 0.6));
     }
   }
   if (shakeAmt > 0.001) { cam.position.x += (Math.random() - .5) * shakeAmt; cam.position.y += (Math.random() - .5) * shakeAmt; cam.position.z += (Math.random() - .5) * shakeAmt; shakeAmt *= Math.max(0, 1 - dt * 6); }
@@ -738,9 +738,10 @@ function gatherInput() {
   const v = P.vehicle;
   if (v) {
     const I = v.inp;
-    if (v.m.plane) { I.pitch = inp.fy * -1 * (touch ? 1 : 1); I.roll = -inp.fx * -1; I.steer = inp.fx; I.yaw = inp.jump ? inp.fx : 0; I.up = inp.up; I.brake = 0; I.thr = 0; if (touch && !inp.upT) I.up = 0; }
-    else if (v.m.heli) { I.pitch = inp.fy; I.roll = -inp.fx * -1; I.up = inp.up; }
-    else { I.thr = inp.fy; I.steer = inp.fx; I.hand = inp.jump ? 1 : 0; I.brake = 0; const sp = v.speed(); if (inp.fy < 0 && sp > 1) { I.brake = 1; I.thr = 0; } if (inp.fy > 0 && sp < -1) { I.brake = 1; I.thr = 0; } }
+    // Fahrzeug-Achsen: lokales +x ist aus Fahrersicht links
+    if (v.m.plane) { I.pitch = inp.fy; I.roll = -inp.fx; I.steer = -inp.fx; I.yaw = inp.jump ? -inp.fx : 0; I.up = inp.up; I.brake = 0; I.thr = 0; }
+    else if (v.m.heli) { I.pitch = inp.fy; I.roll = -inp.fx; I.up = inp.up; }
+    else { I.thr = inp.fy; I.steer = -inp.fx; I.hand = inp.jump ? 1 : 0; I.brake = 0; const sp = v.speed(); if (inp.fy < 0 && sp > 1) { I.brake = 1; I.thr = 0; } if (inp.fy > 0 && sp < -1) { I.brake = 1; I.thr = 0; } }
   }
 }
 function frame(now) {

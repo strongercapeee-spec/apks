@@ -35,7 +35,7 @@ class Vehicle {
     b.pos.set(x, y + 0.05, z).add(off); b.sync();
     this.count0 = b.count;
     this.S = m.plane ? 0.3 : 0.18;
-    this.wheels = m.wheels.map(w => ({ ...w, gx: m.g.sx / 2 + w.x, gy: w.y, gz: w.z, rM: w.r * m.vs, spin: 0, ext: 0, contact: false }));
+    this.wheels = m.wheels.map(w => ({ ...w, gx: m.g.sx / 2 + w.x, gy: w.y - (m.tracked ? 2 : 0), gz: w.z, rM: w.r * m.vs, spin: 0, ext: 0, contact: false }));
     for (const w of this.wheels) if (!w.hidden) { w.mesh = G.wheelMesh(w.r, m.wheelW || (m.plane ? 2 : 3)); b.mesh.add(w.mesh); }
     this.hp = 100; this.dead = false; this.driver = null; this.ai = null;
     this.inp = { thr: 0, steer: 0, brake: 0, hand: 0, pitch: 0, roll: 0, yaw: 0, up: 0 };
@@ -124,7 +124,7 @@ class Vehicle {
         if (thr < 0 && vLong > -12) jLong += thr * m.engine * 0.6 / Math.max(1, ndrive) * h;
       }
       if (inp.brake > 0 || (m.plane && this.throttle < 0.05)) jLong += -Math.sign(vLong) * Math.min(Math.abs(vLong) * share, b.mass * 14 / nw * h * Math.max(inp.brake, m.plane ? 0.4 : 0));
-      jLong += -vLong * share * (m.plane ? 0.002 : 0.004);
+      jLong += -vLong * share * (m.plane ? 0.02 : 0.15) * h; // Rollwiderstand
       const tot = Math.hypot(jLat, jLong);
       if (tot > maxJ) { jLat *= maxJ / tot; jLong *= maxJ / tot; }
       _d.copy(side).multiplyScalar(jLat).addScaledVector(fw, jLong);
@@ -134,11 +134,15 @@ class Vehicle {
     }
     this.grounded = ng > 0;
     if (m.tracked && ng) { const wu = b.w.dot(up), dir = inp.thr < -0.1 ? -1 : 1; const target = inp.steer * 0.9 * dir; b.w.addScaledVector(up, (target - wu) * Math.min(1, h * 6)); }
+    if (ng && !m.bike && !m.tracked) { // Stabilisator: Wanken dämpfen, Überschlag bei normaler Fahrt vermeiden
+      const wr = b.w.dot(fwd), tilt = right.y;
+      b.w.addScaledVector(fwd, (-wr * 0.5 - tilt * 2.5) * Math.min(1, h * 10));
+    }
     if (m.bike) {
       const roll = Math.asin(THREE.MathUtils.clamp(right.y, -1, 1));
-      const rollT = inp.steer * 0.45 * Math.min(1, spd / 12);
+      const rollT = -inp.steer * 0.45 * Math.min(1, spd / 12);
       const wf = b.w.dot(fwd);
-      b.w.addScaledVector(fwd, ((roll - rollT) * 6 - wf) * Math.min(1, h * 8));
+      b.w.addScaledVector(fwd, (-(roll - rollT) * 6 - wf) * Math.min(1, h * 8));
     }
     if (m.plane) this.flight(h);
     if (m.heli) this.heliFlight(h);
@@ -151,7 +155,7 @@ class Vehicle {
     const v = b.v, vf = v.dot(fwd), vu = v.dot(up), vr = v.dot(right);
     const vC = m.vCruise, liftK = b.mass * G.GRAV / (0.5 * vC * vC);
     const aoa = Math.atan2(-vu, Math.max(1, vf));
-    let CL = 0.5 + aoa * 5; CL = THREE.MathUtils.clamp(CL, -0.4, 1.3); if (aoa > 0.35) CL *= 0.4;
+    let CL = 0.62 + aoa * 5; CL = THREE.MathUtils.clamp(CL, -0.4, 1.3); if (aoa > 0.35) CL *= 0.4;
     const lift = liftK * CL * Math.max(0, vf) * Math.max(0, vf) * 0.5;
     _a.copy(up).multiplyScalar(lift * h); b.v.addScaledVector(_a, 1 / b.mass);
     const thrust = this.dead ? 0 : m.thrust * this.throttle;
@@ -166,7 +170,7 @@ class Vehicle {
     const wt = _b.set(inp.pitch * 1.0 * rate * eff, -inp.yaw * 0.4 * eff, -inp.roll * 1.6 * rate * eff);
     // Kurvenflug: Querneigung erzeugt Gieren
     const bank = Math.asin(THREE.MathUtils.clamp(-right.y, -1, 1));
-    wt.y += -Math.sin(bank) * 0.5 * eff;
+    wt.y += Math.sin(bank) * 0.5 * eff;
     _c.copy(wt).applyQuaternion(b.q);
     if (!this.grounded || vf > vC * 0.5) b.w.lerp(_c, Math.min(1, h * 3));
     else { const wu = b.w.dot(UP); b.w.addScaledVector(UP, (inp.steer * 0.6 - wu) * Math.min(1, h * 4)); }
@@ -178,9 +182,10 @@ class Vehicle {
     const on = !this.dead && this.driver;
     const col = on ? THREE.MathUtils.clamp(0.5 + inp.up * 0.5, 0, 1) : 0.25;
     this.rotorSpeed = on || this.rotorSpeed > 0 ? Math.min(1, (this.rotorSpeed || 0) + h * (on ? 0.5 : -0.2)) : 0;
-    const lift = b.mass * G.GRAV * (0.35 + col * 1.3) * this.rotorSpeed;
+    const lift = b.mass * G.GRAV * (0.4 + col * 1.2) * this.rotorSpeed;
     b.v.addScaledVector(up, lift * h / b.mass);
     b.v.multiplyScalar(1 - h * 0.25);
+    if (on && this.rotorSpeed > 0.9) b.v.y *= 1 - Math.min(1, h * 1.2); // Höhe halten
     if (!on) return;
     // Lage: Ziel-Neigung aus Steuerknüppel
     this.yawT += -inp.yaw * h * 1.4;
