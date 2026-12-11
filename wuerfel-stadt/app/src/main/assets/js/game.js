@@ -156,14 +156,14 @@ function toggleDoor(d) {
 function useAction() {
   if (P.dead) return;
   if (P.vehicle) { const v = P.vehicle; if (v.m.plane || v.m.heli) { const sp = v.body.v.length(); if (sp > 6 && !v.grounded) { msg('Zum Aussteigen erst landen!', 1.2); return; } } G.exitVehicle(); updateButtons(); return; }
-  const v = nearestVehicle(2.2), d = nearestDoor();
+  const v = nearestVehicle(3), d = nearestDoor();
   if (v) { enterVehicle(v); return; }
   if (d) { toggleDoor(d); return; }
 }
 function contextHint() {
   if (P.dead) return '';
   if (P.vehicle) return '';
-  const v = nearestVehicle(2.2); if (v) return (touch ? '[E] ' : '[E] ') + v.m.name + ' fahren';
+  const v = nearestVehicle(3); if (v) return (touch ? '[E] ' : '[E] ') + v.m.name + ' fahren';
   const d = nearestDoor(); if (d) return '[E] Tür ' + (d.open ? 'schließen' : 'öffnen');
   if (currentElevator) return 'Aufzug: Etage ' + (Math.round((currentElevator.target - GY - 1) / 12)) + ' / ' + (currentElevator.floors - 1);
   return '';
@@ -656,7 +656,7 @@ function buildMenu() {
 }
 function spawnHere(ty) {
   const d = new V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
-  const big = ty === 'airliner' ? 30 : ty === 'prop' ? 12 : ty === 'heli' || ty === 'bus' ? 10 : 6;
+  const big = ty === 'airliner' ? 30 : ty === 'prop' ? 12 : ty === 'heli' || ty === 'bus' ? 9 : ty === 'tank' || ty === 'truck' || ty === 'firetruck' || ty === 'excavator' ? 7 : 4.5;
   const p = P.pos.clone().addScaledVector(d, big);
   const gy = G.groundY(Math.floor(p.x / VS), Math.floor(p.z / VS), Math.floor((p.y + 30) / VS));
   const v = new G.Vehicle(ty, p.x, gy * VS + 0.3, p.z, P.yaw + Math.PI / 2);
