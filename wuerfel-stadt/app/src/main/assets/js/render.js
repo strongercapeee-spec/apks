@@ -290,6 +290,7 @@ G.updateChunks = function (px, pz, dt) {
   return queue.length;
 };
 G.chunkQueueLen = () => queue.length;
+G.chunksNear = function (px, pz, r) { let n = 0; const rr = (r / VS / CS) ** 2; for (const k of queue) { const c = k % (NCX * NCZ), dx = (c % NCX) + 0.5 - px / VS / CS, dz = ((c / NCX) | 0) + 0.5 - pz / VS / CS; if (dx * dx + dz * dz < rr) n++; } return n; };
 
 // ---------- LOD: entfernte Gebäude ----------
 const lodGeo = new THREE.BoxGeometry(1, 1, 1); lodGeo.translate(0, 0.5, 0);

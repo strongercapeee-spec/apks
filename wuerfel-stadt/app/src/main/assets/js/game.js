@@ -764,7 +764,7 @@ function frame(now) {
 function preload(done) {
   const cp = P.pos; let total = 0;
   const step = () => {
-    const left = G.updateChunks(cp.x, cp.z, 0.016);
+    G.updateChunks(cp.x, cp.z, 0.016); const left = G.chunksNear(cp.x, cp.z, 36);
     total = Math.max(total, left);
     const pct = total ? Math.round(100 * (1 - left / total)) : 100;
     $('load').textContent = 'Stadt wird gebaut … ' + pct + '%';
