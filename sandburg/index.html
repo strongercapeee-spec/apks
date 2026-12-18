@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandburg Sandkasten</title>
+<meta name="claude:search" content="Ein 2D-Sandkasten-Spiel: Sand, nasser Sand und Wasser formen Sandburgen mit Wassergräben, Bomben sprengen Krater, und NPC-Ragdolls mit Organen und Blutgefäßen lassen sich greifen und verschieben. Dunkle, aufgeräumte Oberfläche mit Werkzeugleiste links. Ähnlich wie Falling-Sand-Spiele und Ragdoll-Sandboxen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Manrope:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: feste Werkzeugleiste links, Spielfeld füllt den Rest */
+  --bg:#0f1318; --panel:#161b22; --panel2:#1d232c; --line:#2a323d;
+  --ink:#e9eef3; --mute:#8896a6; --accent:#e6b45c; --danger:#e5604f;
+  --font-display:'Bricolage Grotesque',system-ui,sans-serif;
+  --font-body:'Manrope',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 13px/1.4 var(--font-body);display:flex;overflow:hidden}
+aside{width:256px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:18px 16px;display:flex;flex-direction:column;gap:18px;overflow-y:auto}
+h1{font:700 22px/1 var(--font-display);margin:0;letter-spacing:-.01em}
+h1 small{display:block;font:500 12px var(--font-body);color:var(--mute);margin-top:6px;letter-spacing:0}
+h2{font:700 11px var(--font-body);text-transform:uppercase;letter-spacing:.09em;color:var(--mute);margin:0 0 8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;color:inherit}
+.tool{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;font-weight:600;cursor:pointer;text-align:left}
+.tool:hover{border-color:#3a4553}
+.tool[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:#272114}
+.tool kbd{margin-left:auto;font:600 10px var(--font-body);color:var(--mute)}
+.sw{width:14px;height:14px;border-radius:4px;flex:none}
+.tool svg{width:14px;height:14px;flex:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-direction:column;gap:10px}
+.sl label{display:flex;justify-content:space-between;color:var(--mute);margin-bottom:4px}
+.sl output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--panel2);border:0;border-right:1px solid var(--line);padding:8px 4px;font-weight:600;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#1b1407}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn{padding:9px 10px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;font-weight:600;cursor:pointer}
+.btn:hover{border-color:#3a4553}
+.btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.btn.warn:hover{border-color:var(--danger);color:var(--danger)}
+.btn.wide{grid-column:1/-1}
+#npcs{display:flex;flex-direction:column;gap:6px}
+.npc{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:8px 10px;display:grid;grid-template-columns:1fr auto;gap:5px 8px}
+.npc b{font-weight:700}
+.npc span{color:var(--mute);font-variant-numeric:tabular-nums}
+.npc .bar{grid-column:1/-1;height:4px;border-radius:2px;background:#2a1a1a;overflow:hidden}
+.npc .bar i{display:block;height:100%;background:var(--danger)}
+.npc.dead b{color:var(--mute);text-decoration:line-through}
+.empty{color:var(--mute)}
+#hint{margin-top:auto;color:var(--mute);border-top:1px solid var(--line);padding-top:12px}
+main{flex:1;min-width:0;display:grid;place-items:center;background:#0b0e12;padding:12px}
+canvas{display:block;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);touch-action:none}
+@media (max-width:760px){
+  body{flex-direction:column}
+  aside{width:100%;max-height:44%;border-right:0;border-bottom:1px solid var(--line)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Sandburg<small>Sand, Wasser, Bomben und NPCs</small></h1>
+
+  <section>
+    <h2>Material</h2>
+    <div class="grid" id="tools-mat">
+      <button class="tool" data-tool="sand" aria-pressed="true"><i class="sw" style="background:#e0bb78"></i>Sand<kbd>1</kbd></button>
+      <button class="tool" data-tool="wet" aria-pressed="false"><i class="sw" style="background:#a8844f"></i>Nasser Sand<kbd>2</kbd></button>
+      <button class="tool" data-tool="water" aria-pressed="false"><i class="sw" style="background:#4a9ede"></i>Wasser<kbd>3</kbd></button>
+      <button class="tool" data-tool="stone" aria-pressed="false"><i class="sw" style="background:#7b8490"></i>Stein<kbd>4</kbd></button>
+      <button class="tool" data-tool="erase" aria-pressed="false"><i class="sw" style="background:transparent;border:1.5px dashed #8896a6"></i>Radierer<kbd>5</kbd></button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Objekte</h2>
+    <div class="grid">
+      <button class="tool" data-tool="bomb" aria-pressed="false"><svg viewBox="0 0 16 16"><circle cx="7" cy="9" r="5.5" fill="#cfd6de"/><path d="M10.5 4.5 13 2" stroke="#cfd6de" stroke-width="1.6" stroke-linecap="round"/></svg>Bombe<kbd>6</kbd></button>
+      <button class="tool" data-tool="npc" aria-pressed="false"><svg viewBox="0 0 16 16"><circle cx="8" cy="3.5" r="2.5" fill="#f1c9a5"/><path d="M8 6.5v5M4 8l4-1.5L12 8M8 11.5 5.5 15M8 11.5 10.5 15" stroke="#f1c9a5" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>NPC<kbd>7</kbd></button>
+      <button class="tool" data-tool="hand" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M5 9V4.2a1 1 0 0 1 2 0V8m0-3.8a1 1 0 0 1 2 0V8m0-2.8a1 1 0 0 1 2 0V9.5m0-2.3a1 1 0 0 1 2 0V10c0 3-2 5-5 5-2.3 0-3.6-1.2-4.600-2.800L2 10.200a1 1 0 0 1 1.700-1L5 11" stroke="#cfd6de" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Hand<kbd>8</kbd></button>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="sl"><label for="brush">Pinselgröße <output id="brushO">5</output></label><input id="brush" type="range" min="1" max="14" value="5"></div>
+    <div class="sl"><label for="power">Sprengkraft <output id="powerO">26</output></label><input id="power" type="range" min="14" max="44" value="26"></div>
+    <div class="sl"><label for="fuse">Zündzeit <output id="fuseO">2,5 s</output></label><input id="fuse" type="range" min="0.5" max="6" step="0.5" value="2.5"></div>
+  </section>
+
+  <section>
+    <h2>Ansicht</h2>
+    <div class="seg" id="views">
+      <button data-view="0" aria-pressed="false">Haut</button>
+      <button data-view="1" aria-pressed="true">Röntgen</button>
+      <button data-view="2" aria-pressed="false">Innen</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Simulation</h2>
+    <div class="btns">
+      <button class="btn" id="pause" aria-pressed="false">Pause</button>
+      <button class="btn" id="slow" aria-pressed="false">Zeitlupe</button>
+      <button class="btn wide" id="detonate">Alle Bomben zünden</button>
+      <button class="btn warn" id="reset">Neue Szene</button>
+      <button class="btn warn" id="clear">Alles leeren</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>NPCs</h2>
+    <div id="npcs"></div>
+  </section>
+
+  <p id="hint"></p>
+</aside>
+<main><canvas id="cv" aria-label="Spielfeld"></canvas></main>
+
+<script>
+(()=>{
+'use strict';
+/* ====================== Konstanten & Zustand ====================== */
+const W=320,H=200,N=W*H;
+const AIR=0,SAND=1,WATER=2,STONE=3,WET=4,BLOOD=5,BSAND=6,BODY=7;
+const g=new Uint8Array(N), mv=new Uint8Array(N), bmask=new Uint8Array(N);
+const rnd=Math.random, pick=a=>a[(rnd()*a.length)|0];
+const STEP=1/60, GRAV=0.026;
+const S={tool:'sand',brush:5,power:26,fuse:2.5,view:1,paused:false,slow:false,shake:0,mx:-99,my:-99,down:false,lx:null,ly:null};
+let npcs=[],bombs=[],fx={rings:[],flashes:[],dust:[]},grab=null,hover=null,tickN=0;
+
+/* ====================== Freie Partikel (Trümmer, Blut) ====================== */
+const MAXP=9000;
+const px=new Float32Array(MAXP),py=new Float32Array(MAXP),pvx=new Float32Array(MAXP),pvy=new Float32Array(MAXP),pt=new Uint8Array(MAXP);
+let np=0;
+function addP(x,y,vx,vy,t){ if(np>=MAXP)return; px[np]=x;py[np]=y;pvx[np]=vx;pvy[np]=vy;pt[np]=t;np++; }
+function stepParticles(){
+  for(let k=0;k<np;){
+    let x=px[k],y=py[k],vx=pvx[k]*0.992,vy=pvy[k]*0.998+0.1;
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(vx),Math.abs(vy))*1.2));
+    const sx=vx/n,sy=vy/n; let hit=false;
+    for(let s=0;s<n;s++){
+      let nx=x+sx,ny=y+sy;
+      if(nx<1){nx=1;vx=Math.abs(vx)*.3}else if(nx>=W-1){nx=W-1.01;vx=-Math.abs(vx)*.3}
+      if(ny>=H-2){hit=true;break}
+      if(ny>=0 && g[(ny|0)*W+(nx|0)]!==0){hit=true;break}
+      x=nx;y=ny;
+    }
+    if(hit){
+      const ix=x|0; let iy=y|0; if(iy<0)iy=0;
+      for(let u=0;u<10;u++){ const yy=iy-u; if(yy<0)break; const i=yy*W+ix; if(g[i]===0&&!bmask[i]){g[i]=pt[k];break;} }
+      np--; px[k]=px[np];py[k]=py[np];pvx[k]=pvx[np];pvy[k]=pvy[np];pt[k]=pt[np];
+      continue;
+    }
+    px[k]=x;py[k]=y;pvx[k]=vx;pvy[k]=vy;k++;
+  }
+}
+
+/* ====================== Zellsimulation: Sand, Wasser ====================== */
+let tk=0; const DISP=10;
+function step(){
+  mv.fill(0); tk++;
+  for(let y=H-3;y>=0;y--){
+    const ltr=((y+tk)&1)===0;
+    for(let k=1;k<W-1;k++){
+      const x=ltr?k:W-1-k, i=y*W+x, t=g[i];
+      if(t===0||t===STONE||t===BODY||mv[i])continue;
+      const b=i+W, bt=g[b];
+      if(t===SAND){
+        if(rnd()<0.06){
+          const nb=[i-1,i+1,y>0?i-W:i];
+          for(let q=0;q<3;q++){const c=g[nb[q]]; if(c===WATER||c===BLOOD){g[i]=c===BLOOD?BSAND:WET;g[nb[q]]=0;break;}}
+          if(g[i]!==SAND)continue;
+        }
+        if(bt===0){g[b]=SAND;g[i]=0;mv[b]=1;continue}
+        if(bt===WATER||bt===BLOOD){g[b]=SAND;g[i]=bt;mv[b]=1;mv[i]=1;continue}
+        const s=rnd()<.5?-1:1;
+        for(let q=0;q<2;q++){
+          const d=q?-s:s, st=g[i+d], dt=g[b+d];
+          if((st===0||st===WATER||st===BLOOD)&&(dt===0||((dt===WATER||dt===BLOOD)&&rnd()<.6))){
+            g[i]=dt===0?0:dt; g[b+d]=SAND; mv[b+d]=1; mv[i]=1; break;
+          }
+        }
+      } else if(t===WET||t===BSAND){
+        if(bt===0||bt===WATER||bt===BLOOD){
+          const l=g[i-1],r=g[i+1];
+          const sup=((l===WET||l===BSAND||l===STONE)&&g[i-1+W]!==0)||((r===WET||r===BSAND||r===STONE)&&g[i+1+W]!==0);
+          if(!sup){g[b]=t;g[i]=bt;mv[b]=1;mv[i]=1;}
+        }
+      } else { // Wasser / Blut
+        if(bt===0){g[b]=t;g[i]=0;mv[b]=1;continue}
+        const s=rnd()<.5?-1:1;
+        let moved=false;
+        for(let q=0;q<2;q++){
+          const d=q?-s:s, st=g[i+d];
+          if(g[b+d]===0&&(st===0||st===WATER||st===BLOOD)){g[b+d]=t;g[i]=0;mv[b+d]=1;moved=true;break;}
+        }
+        if(moved)continue;
+        const pressure=y>0&&g[i-W]!==0;
+        for(let q=0;q<2;q++){
+          const d=q?-s:s; let target=-1;
+          for(let dd=1;dd<=DISP;dd++){
+            const c=i+d*dd, gc=g[c];
+            if(gc!==0){ if(gc===WATER||gc===BLOOD)continue; break; }
+            if(g[c+W]===0){target=c;break;}
+            if(pressure)target=c;
+          }
+          if(target>=0){g[target]=t;g[i]=0;mv[target]=1;break;}
+        }
+      }
+    }
+  }
+}
+
+/* ====================== Körper-Maske (Sand/Wasser weichen Körpern aus) ====================== */
+const stampIdx=new Int32Array(40000); let nStamp=0;
+function stampDisc(cx,cy,r){
+  const r2=r*r;
+  for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(H-3,Math.ceil(cy+r));y++)
+    for(let x=Math.max(1,Math.floor(cx-r));x<=Math.min(W-2,Math.ceil(cx+r));x++){
+      const dx=x-cx,dy=y-cy; if(dx*dx+dy*dy>r2)continue;
+      const i=y*W+x; if(g[i]===0&&nStamp<stampIdx.length){g[i]=BODY;bmask[i]=1;stampIdx[nStamp++]=i;}
+    }
+}
+function stampSeg(a,b,r){
+  const d=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(1,Math.ceil(d/1.2));
+  for(let s=0;s<=n;s++){const t=s/n;stampDisc(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,r);}
+}
+function stampBodies(){
+  for(let k=0;k<nStamp;k++)bmask[stampIdx[k]]=0;
+  nStamp=0;
+  for(const n of npcs){
+    stampDisc(n.head.x,n.head.y,3.6);
+    for(const [a,b,r] of n.torsoSegs)stampSeg(a,b,r);
+    for(const l of n.limbs)if(!l.c||!l.c.torn)stampSeg(l.a,l.b,l.sr);
+  }
+}
+function restoreBodies(){for(let k=0;k<nStamp;k++){const i=stampIdx[k];if(g[i]===BODY)g[i]=0;}}
+
+/* ====================== Terrain-Kollision für Ragdolls ====================== */
+function solid(x,y){
+  const ix=x|0,iy=y|0;
+  if(x<1||ix>=W-1||iy>=H-2)return true;
+  if(y<0)return false;
+  const t=g[iy*W+ix]; return t===SAND||t===STONE||t===WET||t===BSAND;
+}
+function hit(x,y,r){return solid(x,y)||solid(x,y+r*0.8);}
+function cellAt(x,y){const ix=x|0,iy=y|0;if(ix<0||ix>=W||iy<0||iy>=H)return 3;return g[iy*W+ix];}
+function moveCollide(p){
+  const sx0=p.ox,sy0=p.oy,dx=p.x-sx0,dy=p.y-sy0;
+  const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*1.5));
+  let lx=sx0,ly=sy0,blocked=false;
+  for(let s=1;s<=n;s++){
+    const sx=sx0+dx*s/n, sy=sy0+dy*s/n;
+    if(!hit(sx,sy,p.r)){lx=sx;ly=sy;continue;}
+    let ok=false;
+    for(let k=1;k<=5;k++){ if(!hit(sx,sy-k,p.r)){lx=sx;ly=sy-k;ok=true;break;} }
+    if(ok)continue;
+    blocked=true;
+    if(!hit(sx,ly,p.r))lx=sx; else if(!hit(lx,sy,p.r))ly=sy;
+    break;
+  }
+  const mx=lx-sx0,my=ly-sy0;
+  p.x=lx;p.y=ly;
+  if(blocked||(my<dy-0.01)){ p.ox=lx-mx*0.5; p.oy=ly-(my<0?my*0.2:0); }
+  else {p.ox=sx0;p.oy=sy0;}
+}
+function fixOut(p){
+  if(!hit(p.x,p.y,p.r))return;
+  for(let k=1;k<=7;k++)if(!hit(p.x,p.y-k,p.r)){p.y-=k;p.oy=p.y;return;}
+}
+
+/* ====================== NPC: Skelett, Organe, Adern ====================== */
+const NAMES=['Anna','Ben','Carla','Dirk','Emil','Frieda','Gero','Hanna','Ines','Jonas'];
+const SKIN=['#f1c9a5','#e0ac82','#c68a62','#8d5a3b','#f6d7bd'];
+const SHIRT=['#3b82c4','#d8574a','#4aa66a','#e1a73a','#8a5cc2','#2f9aa6'];
+const PANTS=['#2d3a55','#4a3b2e','#3a3f47','#5a4a7a'];
+const HAIR=['#2b1d12','#6b4423','#d6b25e','#1a1a1a','#a64b2a'];
+let npcId=0;
+
+function makeNPC(cx,fy){
+  const n={id:++npcId,pts:[],cons:[],organs:[],vessels:[],limbs:[],bleeds:[],blood:1,phase:rnd(),bpm:72,dead:false,flow:0,alarm:0,pulse:0,
+    skin:pick(SKIN),shirt:pick(SHIRT),pants:pick(PANTS),hair:pick(HAIR),torsoSegs:[]};
+  n.name=NAMES[(npcId-1)%NAMES.length]+(npcId>NAMES.length?' '+Math.ceil(npcId/NAMES.length):'');
+  const P=(name,x,y,w,r,gs,kind)=>{const p={x:cx+x,y:fy+y,ox:cx+x,oy:fy+y,w,r,gs:gs??1,kind:kind||'bone',name,n,pin:false};n.pts.push(p);return p;};
+  const C=(a,b,k,o)=>{const c=Object.assign({a,b,len:Math.hypot(a.x-b.x,a.y-b.y),k},o||{});n.cons.push(c);return c;};
+  const head=P('Kopf',0,-33,.6,3),neck=P('Hals',0,-28.5,.45,1.5),
+    shL=P('Schulter',-5,-27,.4,1.5),shR=P('Schulter',5,-27,.4,1.5),
+    elL=P('Ellbogen',-6.5,-20,.8,1.2),elR=P('Ellbogen',6.5,-20,.8,1.2),
+    haL=P('Hand',-7,-13,.9,1.2),haR=P('Hand',7,-13,.9,1.2),
+    chest=P('Brustkorb',0,-21,.35,1.5),pelvis=P('Becken',0,-14,.35,1.5),
+    hipL=P('Hüfte',-3,-14,.4,1.5),hipR=P('Hüfte',3,-14,.4,1.5),
+    knL=P('Knie',-3.5,-7,.55,1.5),knR=P('Knie',3.5,-7,.55,1.5),
+    ftL=P('Fuß',-3.5,0,.6,1.2),ftR=P('Fuß',3.5,0,.6,1.2);
+  Object.assign(n,{head,neck,shL,shR,pelvis,chest,hipL,hipR});
+  const T=[neck,shL,shR,chest,pelvis,hipL,hipR];
+  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)C(T[i],T[j],1);
+  const hn=C(neck,head,1,{brk:2.4,stump:neck});
+  C(head,shL,.35,{dep:[hn]});C(head,shR,.35,{dep:[hn]});
+  n.torsoSegs.push([neck,pelvis,3.6],[shL,shR,2.2],[hipL,hipR,2.4],[shL,hipL,2.6],[shR,hipR,2.6]);
+  const limb=(a,b,w,sr,col,c)=>n.limbs.push({a,b,w,sr,col,c});
+  const arm=(sh,el,ha)=>{
+    const a1=C(sh,el,1,{brk:2.3,stump:sh}),a2=C(el,ha,1,{brk:2.3,stump:el});
+    C(sh,ha,.6,{min:true,len:8.5,dep:[a1,a2]});
+    limb(sh,el,3.2,1.5,'shirt',a1);limb(el,ha,2.6,1.3,'skin',a2);
+  };
+  const leg=(hp,kn,ft)=>{
+    const l1=C(hp,kn,1,{brk:2.3,stump:hp}),l2=C(kn,ft,1,{brk:2.3,stump:kn});
+    C(hp,ft,.6,{min:true,len:9,dep:[l1,l2]});
+    limb(hp,kn,4.2,2.1,'pants',l1);limb(kn,ft,3.4,1.7,'pants',l2);
+  };
+  arm(shL,elL,haL);arm(shR,elR,haR);leg(hipL,knL,ftL);leg(hipR,knR,ftR);
+  // Organe (Position im Torso-Rahmen: a nach rechts, b nach oben ab Becken)
+  const org=(kind,name,a,b,rad)=>{
+    const p=P(name,a,-14-b,.7,.6,.6,'organ');
+    const o={p,kind,name,a,b,rad,att:true,rip:9};n.organs.push(o);return o;
+  };
+  const heart=org('heart','Herz',1.4,9.8,2.3);
+  const lungL=org('lung','Lunge',-2.6,10.8,2.6), lungR=org('lung','Lunge',3.2,10.8,2.6);
+  const liver=org('liver','Leber',-2.4,6.2,2.6), stomach=org('stomach','Magen',2.3,5.8,2.1);
+  const gut=org('gut','Darm',0.2,2.4,3);
+  const brainP=P('Gehirn',0,-33,.7,.6,.6,'organ');
+  const brain={p:brainP,kind:'brain',name:'Gehirn',head:true,att:true,rip:7,rad:2.8};n.organs.push(brain);
+  n.heart=heart;
+  // Blutgefäße
+  const vessel=anchors=>{
+    const pts=[anchors[0]],cs=[];
+    for(let i=0;i<anchors.length-1;i++){
+      const a=anchors[i],b=anchors[i+1],d=Math.hypot(b.x-a.x,b.y-a.y);
+      const ns=Math.max(1,Math.round(d*1.15/2.4)),L=d*1.15/ns; let prev=a;
+      for(let s=1;s<ns;s++){
+        const t=s/ns,q=P('Blutgefäß',a.x-cx+(b.x-a.x)*t,a.y-fy+(b.y-a.y)*t,1,.4,.5,'vessel');
+        cs.push(C(prev,q,.9,{vessel:true,tear:2.4,len:L}));pts.push(q);prev=q;
+      }
+      cs.push(C(prev,b,.9,{vessel:true,tear:2.4,len:L}));pts.push(b);
+    }
+    n.vessels.push({pts,cons:cs});
+  };
+  const h=heart.p;
+  vessel([h,lungL.p]);vessel([h,lungR.p]);vessel([h,liver.p]);vessel([h,stomach.p]);vessel([h,gut.p]);
+  vessel([h,neck,brainP]);
+  vessel([h,shL,elL,haL]);vessel([h,shR,elR,haR]);
+  vessel([h,pelvis,hipL,knL,ftL]);vessel([h,pelvis,hipR,knR,ftR]);
+  return n;
+}
+function organTarget(n,o){
+  if(o.head){return {x:n.head.x,y:n.head.y};}
+  let ux=n.neck.x-n.pelvis.x,uy=n.neck.y-n.pelvis.y;const l=Math.hypot(ux,uy)||1,s=l/14.5;ux/=l;uy/=l;
+  const rx=-uy,ry=ux;
+  return {x:n.pelvis.x+rx*o.a*s+ux*o.b*s,y:n.pelvis.y+ry*o.a*s+uy*o.b*s};
+}
+function bleed(n,p,rate){ if(n.bleeds.length<26)n.bleeds.push({p,rate}); }
+function tear(n,c){
+  if(c.torn)return; c.torn=true;
+  if(c.vessel){bleed(n,c.a,1);bleed(n,c.b,1);}
+  else if(c.stump){bleed(n,c.stump,1.8);n.alarm=150;}
+}
+function solveNPC(n){
+  for(const c of n.cons){
+    if(c.torn)continue;
+    if(c.dep&&(c.dep[0].torn||(c.dep[1]&&c.dep[1].torn)))continue;
+    const a=c.a,b=c.b;let dx=b.x-a.x,dy=b.y-a.y;const d=Math.hypot(dx,dy)||1e-4;
+    if(c.min&&d>=c.len)continue;
+    const lim=c.brk||c.tear;
+    if(lim&&d>c.len*lim){tear(n,c);continue;}
+    const wa=a.pin?0:a.w,wb=b.pin?0:b.w,w=wa+wb; if(w===0)continue;
+    const f=(d-c.len)/d*c.k/w;
+    a.x+=dx*f*wa;a.y+=dy*f*wa;b.x-=dx*f*wb;b.y-=dy*f*wb;
+  }
+}
+function updateNPC(n){
+  const bl=n.blood;
+  if(!n.dead&&bl<0.2)n.dead=true;
+  n.bpm=n.dead?0:(bl>0.65?72:72+(0.65-bl)/0.45*55);
+  n.phase+=n.bpm/3600;
+  const f=n.phase%1;
+  n.pulse=n.dead?0:Math.exp(-6*f);
+  n.flow=(n.flow+n.bpm/72*0.006)%1;
+  if(n.alarm>0)n.alarm--;
+  // Blutung
+  if(n.blood>0){
+    for(const b of n.bleeds){
+      const lam=b.rate*(0.10+1.0*n.pulse)*(0.3+0.7*Math.min(1,n.blood*1.5));
+      let cnt=Math.floor(lam);if(rnd()<lam-cnt)cnt++;
+      for(let q=0;q<cnt;q++){
+        const sp=0.3+n.pulse*1.6;
+        addP(b.p.x+(rnd()-.5),b.p.y+(rnd()-.5),(rnd()-.5)*sp*1.6,(rnd()-.7)*sp,BLOOD);
+        n.blood-=1/1700;
+      }
+    }
+  }
+  for(let sub=0;sub<2;sub++){
+    for(const p of n.pts){
+      if(p.pin){
+        if(grab&&grab.p===p){
+          let dx=S.mx-p.x,dy=S.my-p.y;const d=Math.hypot(dx,dy);
+          if(d>4){dx*=4/d;dy*=4/d;}
+          p.ox=p.x;p.oy=p.y;p.x+=dx*.6;p.y+=dy*.6;
+          const keep=Math.hypot(p.x-p.ox,p.y-p.oy);
+          if(hit(p.x,p.y,p.r)){p.x=p.ox;p.y=p.oy;}
+          n.alarm=Math.max(n.alarm,30);
+        }
+        continue;
+      }
+      let vx=p.x-p.ox,vy=p.y-p.oy;
+      const c=cellAt(p.x,p.y),wet=c===WATER||c===BLOOD;
+      const dmp=wet?0.92:0.999;
+      vx*=dmp;vy*=dmp;vy+=GRAV*p.gs*(wet?0.3:1);
+      const sp=Math.hypot(vx,vy);if(sp>4){vx*=4/sp;vy*=4/sp;}
+      p.ox=p.x;p.oy=p.y;p.x+=vx;p.y+=vy;
+      moveCollide(p);
+    }
+    for(let it=0;it<6;it++){
+      solveNPC(n);
+    }
+    for(const o of n.organs){
+      if(o.p.pin)continue;
+      const t=organTarget(n,o),dx=t.x-o.p.x,dy=t.y-o.p.y,d=Math.hypot(dx,dy);
+      if(o.att){
+        if(d>o.rip){o.att=false;n.alarm=150;}
+        else{const k=o.head?0.35:0.2;o.p.x+=dx*k;o.p.y+=dy*k;}
+      } else if(d<2.2){o.att=true;}
+    }
+    for(const p of n.pts)if(!p.pin)fixOut(p);
+  }
+}
+
+/* ====================== Bomben ====================== */
+function addBomb(x,y){ if(bombs.length<14)bombs.push({x,y,vx:0,vy:0,t:S.fuse,pin:false}); }
+function updateBombs(){
+  for(let k=bombs.length-1;k>=0;k--){
+    const b=bombs[k];
+    if(b.pin&&grab&&grab.bomb===b){
+      const nx=b.x+(S.mx-b.x)*.5,ny=b.y+(S.my-b.y)*.5;
+      b.vx=(nx-b.x)*.8;b.vy=(ny-b.y)*.8;
+      if(!hit(nx,ny,2)){b.x=nx;b.y=ny;}
+    } else {
+      const c=cellAt(b.x,b.y),wet=c===WATER||c===BLOOD;
+      b.vy+=wet?0.03:0.1; b.vx*=wet?.9:.995; b.vy*=wet?.9:.998;
+      b.vx=Math.max(-4,Math.min(4,b.vx));b.vy=Math.max(-5,Math.min(5,b.vy));
+      let nx=b.x+b.vx; if(hit(nx,b.y,2)){b.vx*=-.3;nx=b.x;} b.x=nx;
+      let ny=b.y+b.vy; if(hit(b.x,ny,2)){ if(Math.abs(b.vy)>1)b.vy*=-.25;else b.vy=0; b.vx*=.7; ny=b.y; } b.y=ny;
+      if(hit(b.x,b.y,2)){ for(let q=1;q<6;q++)if(!hit(b.x,b.y-q,2)){b.y-=q;break;} }
+    }
+    b.t-=STEP;
+    if(b.t<=0){bombs.splice(k,1);if(grab&&grab.bomb===b)grab=null;explode(b);}
+  }
+}
+function explode(b){
+  const R=S.power,cx=b.x,cy=b.y,R2=R*R;
+  const x0=Math.max(1,Math.floor(cx-R)),x1=Math.min(W-2,Math.ceil(cx+R)),y0=Math.max(0,Math.floor(cy-R)),y1=Math.min(H-3,Math.ceil(cy+R));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const dx=x-cx,dy=y-cy,d2=dx*dx+dy*dy;if(d2>R2)continue;
+    const i=y*W+x,t=g[i];if(!t||t===BODY)continue;
+    const d=Math.sqrt(d2);
+    if(t===STONE&&d>R*.5)continue;
+    g[i]=0;
+    if(t!==STONE&&rnd()<.5){
+      const f=1-d/R,sp=(1+5*f)*(.6+rnd()*.8),ang=Math.atan2(dy,dx)+(rnd()-.5)*.5;
+      addP(x,y,Math.cos(ang)*sp,Math.sin(ang)*sp-1.3,t);
+    }
+  }
+  // freie Partikel wegschleudern
+  for(let k=0;k<np;k++){
+    const dx=px[k]-cx,dy=py[k]-cy,d=Math.hypot(dx,dy);
+    if(d<R*1.5&&d>.1){const f=(1-d/(R*1.5))*3;pvx[k]+=dx/d*f;pvy[k]+=dy/d*f;}
+  }
+  // NPCs: Druckwelle, Risse
+  const reach=R*2.4;
+  for(const n of npcs){
+    n.alarm=200;
+    for(const p of n.pts){
+      if(p.pin)continue;
+      const dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy);
+      if(d<reach){
+        const f=Math.pow(1-d/reach,1.6)*(R*0.22)*(p.kind==='bone'?1:0.7)/(1+p.w*0.4);
+        const dd=d||1;
+        p.ox-=dx/dd*f;p.oy-=(dy/dd*f)+f*0.25;
+      }
+    }
+    for(const c of n.cons){
+      if(c.torn||!(c.brk||c.tear))continue;
+      const mx=(c.a.x+c.b.x)/2-cx,my=(c.a.y+c.b.y)/2-cy,d=Math.hypot(mx,my);
+      if(c.tear&&d<R*1.1&&rnd()<.45)tear(n,c);
+      else if(c.brk&&d<R*.65&&rnd()<.4)tear(n,c);
+    }
+  }
+  for(const o of bombs){const dx=o.x-cx,dy=o.y-cy,d=Math.hypot(dx,dy);if(d<R*2&&d>.1){const f=(1-d/(R*2))*4;o.vx+=dx/d*f;o.vy+=dy/d*f-1;}}
+  fx.rings.push({x:cx,y:cy,r:2,max:R*1.7,life:1});
+  fx.flashes.push({x:cx,y:cy,r:R*.8,life:1});
+  for(let k=0;k<26;k++){const a=rnd()*6.283,s=.3+rnd()*1.6;fx.dust.push({x:cx+Math.cos(a)*R*.3*rnd(),y:cy+Math.sin(a)*R*.3*rnd(),vx:Math.cos(a)*s,vy:Math.sin(a)*s-.4,r:2+rnd()*4,life:1});}
+  S.shake=Math.min(7,R*.28);
+}
+function updateFx(){
+  for(const r of fx.rings){r.r+=(r.max-r.r)*.14;r.life-=.04;}
+  fx.rings=fx.rings.filter(r=>r.life>0);
+  for(const f of fx.flashes)f.life-=.1;
+  fx.flashes=fx.flashes.filter(f=>f.life>0);
+  for(const d of fx.dust){d.x+=d.vx;d.y+=d.vy;d.vx*=.96;d.vy=d.vy*.96-.01;d.r+=.12;d.life-=.02;}
+  fx.dust=fx.dust.filter(d=>d.life>0);
+  S.shake*=.86;
+}
+
+/* ====================== Zeichnen/Malen im Sand ====================== */
+function paintAt(cx,cy,r,type){
+  const r2=r*r;
+  for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(H-3,Math.ceil(cy+r));y++)
+    for(let x=Math.max(1,Math.floor(cx-r));x<=Math.min(W-2,Math.ceil(cx+r));x++){
+      const dx=x-cx,dy=y-cy;if(dx*dx+dy*dy>r2)continue;
+      const i=y*W+x;
+      if(type===0){g[i]=0;continue;}
+      if(g[i]!==0||bmask[i])continue;
+      const pr=type===STONE?1:(type===WATER?.7:.55);
+      if(rnd()<pr)g[i]=type;
+    }
+}
+function paintTick(){
+  if(!S.down)return;
+  const map={sand:SAND,wet:WET,water:WATER,stone:STONE,erase:0};
+  if(!(S.tool in map))return;
+  const t=map[S.tool];
+  let lx=S.lx??S.mx,ly=S.ly??S.my;
+  const d=Math.hypot(S.mx-lx,S.my-ly),n=Math.max(1,Math.ceil(d/Math.max(1,S.brush*.6)));
+  for(let s=1;s<=n;s++)paintAt(lx+(S.mx-lx)*s/n,ly+(S.my-ly)*s/n,S.brush,t);
+  S.lx=S.mx;S.ly=S.my;
+}
+
+/* ====================== Szene ====================== */
+function border(){
+  for(let x=0;x<W;x++){g[x+(H-1)*W]=STONE;g[x+(H-2)*W]=STONE;}
+  for(let y=0;y<H;y++){g[y*W]=STONE;g[y*W+W-1]=STONE;}
+}
+const GBASE=122, gy=x=>Math.round(GBASE+Math.sin(x*.045)*3+Math.sin(x*.13+1)*1.2);
+function buildScene(){
+  g.fill(0);mv.fill(0);bmask.fill(0);nStamp=0;np=0;npcs=[];bombs=[];grab=null;npcId=0;fx={rings:[],flashes:[],dust:[]};
+  border();
+  for(let x=1;x<W-1;x++)for(let y=gy(x);y<H-2;y++)g[y*W+x]=SAND;
+  const wl=GBASE+2;
+  const pool=(x0,x1,dep)=>{
+    for(let x=x0;x<=x1;x++){
+      const u=(x-x0)/(x1-x0),d=Math.round(Math.pow(Math.sin(u*Math.PI),.6)*dep);
+      if(d<1)continue;
+      const top=gy(x);
+      for(let y=top;y<top+d;y++)g[y*W+x]=y>=wl?WATER:0;
+      g[(top+d)*W+x]=WET;
+    }
+  };
+  pool(216,298,20);pool(16,64,9);
+  const ws=(x,y)=>{if(x>0&&x<W-1&&y>0)g[y*W+x]=WET;};
+  const rect=(x0,x1,y0,y1)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)ws(x,y);};
+  const clear=(x0,x1,y0,y1)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)g[y*W+x]=0;};
+  const base=gy(135);
+  for(let x=98;x<=172;x++){for(let y=1;y<H-2;y++)g[y*W+x]=y>=base?SAND:0;}
+  rect(118,152,base-22,base);               // Hauptgebäude
+  for(let x=118;x<=152;x++)if((((x-118)/3)|0)%2===1)clear(x,x,base-22,base-20); // Zinnen
+  const tower=(x0)=>{
+    rect(x0,x0+11,base-34,base);
+    for(let k=0;k<11;k++){const hw=5.5-k*.5;for(let x=x0;x<=x0+11;x++)if(Math.abs(x-(x0+5.5))<=hw)ws(x,base-35-k);}
+    clear(x0+5,x0+6,base-26,base-22);       // Fenster
+  };
+  tower(106);tower(152);
+  clear(133,134,base-8,base-1);               // Tor
+  clear(124,125,base-15,base-12);clear(143,144,base-15,base-12);
+  border();
+  npcs.push(makeNPC(82,gy(82)-1),makeNPC(196,gy(196)-1));
+  for(const n of npcs){for(const p of n.pts){p.x+=0;}}
+}
+
+/* ====================== Rendering ====================== */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const gridCv=document.createElement('canvas');gridCv.width=W;gridCv.height=H;
+const gctx=gridCv.getContext('2d'),img=gctx.createImageData(W,H),u32=new Uint32Array(img.data.buffer);
+const skinCv=document.createElement('canvas'),sctx=skinCv.getContext('2d');
+let cs=3,dpr=1;
+function rgba(r,gg,b,a){return(((a??255)<<24)|(Math.round(b)<<16)|(Math.round(gg)<<8)|Math.round(r))>>>0;}
+const sandC=[],sandT=[],wetC=[],wetT=[],bsC=[],stoneC=[],waterC=[],bloodC=[];
+for(let k=0;k<8;k++){
+  sandC.push(rgba(224-k*3,188-k*3.5,122-k*4));sandT.push(rgba(240-k*3,206-k*3.5,142-k*4));
+  wetC.push(rgba(168-k*3,132-k*3,84-k*3));wetT.push(rgba(184-k*3,148-k*3,98-k*3));
+  bsC.push(rgba(150-k*3,72-k*2,60-k*2));
+  stoneC.push(rgba(118+k*3,124+k*3,134+k*3));
+}
+for(let d=0;d<=30;d++){
+  const f=d/30;
+  waterC.push(rgba(88-66*f,176-104*f,236-88*f,232));
+  bloodC.push(rgba(178-70*f,24-10*f,32-12*f,240));
+}
+const waterSurf=rgba(170,222,250,240),bloodSurf=rgba(220,70,70,245);
+const dep=new Uint8Array(W);
+function hashc(i){return(Math.imul(i,2654435761)>>>29);}
+function renderGrid(){
+  dep.fill(0);
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const i=y*W+x,t=g[i],top=y>0&&g[i-W]===0;
+      let c=0;
+      if(t===0||t===BODY){dep[x]=0;}
+      else if(t===SAND){c=top?sandT[hashc(i)]:sandC[hashc(i)];dep[x]=0;}
+      else if(t===WET){c=top?wetT[hashc(i)]:wetC[hashc(i)];dep[x]=0;}
+      else if(t===BSAND){c=bsC[hashc(i)];dep[x]=0;}
+      else if(t===STONE){c=stoneC[hashc(i)];dep[x]=0;}
+      else {
+        const d=Math.min(dep[x],30);if(dep[x]<255)dep[x]++;
+        c=t===WATER?(top?waterSurf:waterC[d]):(top?bloodSurf:bloodC[d]);
+      }
+      u32[i]=c;
+    }
+  }
+  for(let k=0;k<np;k++){
+    const ix=px[k]|0,iy=py[k]|0;
+    if(ix<0||ix>=W||iy<0||iy>=H)continue;
+    const t=pt[k];
+    u32[iy*W+ix]=t===SAND?sandT[k&7]:t===WET?wetT[k&7]:t===WATER?waterSurf:t===BLOOD?bloodSurf:t===BSAND?bsC[k&7]:stoneC[k&7];
+  }
+  gctx.putImageData(img,0,0);
+}
+const clouds=[[50,28,26,6],[120,40,34,7],[240,24,30,6],[290,50,22,5]];
+function drawSky(){
+  const gr=ctx.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'#78b6e8');gr.addColorStop(.75,'#cfe8f4');gr.addColorStop(1,'#eef4ee');
+  ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,.55)';
+  for(const [x,y,w,h] of clouds){ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,6.283);ctx.fill();ctx.beginPath();ctx.ellipse(x+w*.4,y-h*.5,w*.55,h*.8,0,0,6.283);ctx.fill();}
+}
+function skinCol(n){return n.dead?'#b9b3a7':n.skin;}
+function drawLimb(c2,a,b,w,col){c2.strokeStyle=col;c2.lineWidth=w;c2.lineCap='round';c2.beginPath();c2.moveTo(a.x,a.y);c2.lineTo(b.x,b.y);c2.stroke();}
+function lerpP(a,b,t){return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}
+function drawSkin(c2,n){
+  const sk=skinCol(n);
+  const colOf=k=>k==='shirt'?n.shirt:k==='pants'?n.pants:sk;
+  for(const l of n.limbs){ if(l.col==='pants'&&!l.c.torn)drawLimb(c2,l.a,l.b,l.w,colOf(l.col)); }
+  c2.fillStyle='#1d1f24';
+  for(const [ft,kn] of [[n.pts[14],n.pts[12]],[n.pts[15],n.pts[13]]]){c2.beginPath();c2.arc(ft.x,ft.y,1.9,0,6.283);c2.fill();}
+  // Rumpf
+  const sL=n.shL,sR=n.shR,hL=n.hipL,hR=n.hipR;
+  const mL=lerpP(sL,hL,.62),mR=lerpP(sR,hR,.62);
+  c2.lineJoin='round';c2.lineWidth=3.6;
+  c2.fillStyle=c2.strokeStyle=n.shirt;
+  c2.beginPath();c2.moveTo(sL.x,sL.y);c2.lineTo(sR.x,sR.y);c2.lineTo(mR.x,mR.y);c2.lineTo(mL.x,mL.y);c2.closePath();c2.fill();c2.stroke();
+  c2.fillStyle=c2.strokeStyle=n.pants;
+  c2.beginPath();c2.moveTo(mL.x,mL.y);c2.lineTo(mR.x,mR.y);c2.lineTo(hR.x,hR.y);c2.lineTo(hL.x,hL.y);c2.closePath();c2.fill();c2.stroke();
+  // Hals
+  drawLimb(c2,n.neck,n.head,2.4,sk);
+  for(const l of n.limbs){ if(l.col!=='pants'&&!l.c.torn)drawLimb(c2,l.a,l.b,l.w,colOf(l.col)); }
+  // Kopf
+  const hd=n.head,ang=Math.atan2(hd.y-n.neck.y,hd.x-n.neck.x)+Math.PI/2;
+  c2.save();c2.translate(hd.x,hd.y);c2.rotate(ang);
+  c2.fillStyle=sk;c2.beginPath();c2.arc(0,0,4.2,0,6.283);c2.fill();
+  c2.fillStyle=n.hair;c2.beginPath();c2.arc(0,-.4,4.4,Math.PI*1.04,Math.PI*1.96);c2.closePath();c2.fill();
+  c2.strokeStyle='#2a2320';c2.fillStyle='#2a2320';c2.lineWidth=.5;c2.lineCap='round';
+  if(n.dead){
+    for(const ex of [-1.7,1.7]){c2.beginPath();c2.moveTo(ex-.7,-.2);c2.lineTo(ex+.7,1.2);c2.moveTo(ex+.7,-.2);c2.lineTo(ex-.7,1.2);c2.stroke();}
+  } else {
+    for(const ex of [-1.7,1.7]){c2.beginPath();c2.arc(ex,.5,.55,0,6.283);c2.fill();}
+  }
+  c2.beginPath();
+  if(n.alarm>0&&!n.dead){c2.arc(0,2.5,.8,0,6.283);c2.stroke();}
+  else if(n.dead){c2.moveTo(-1,2.7);c2.lineTo(1,2.7);c2.stroke();}
+  else{c2.arc(0,1.8,1.2,.2,Math.PI-.2);c2.stroke();}
+  c2.restore();
+}
+function drawBones(n){
+  ctx.strokeStyle='rgba(235,235,225,.55)';ctx.lineCap='round';ctx.lineWidth=.8;
+  ctx.beginPath();ctx.moveTo(n.neck.x,n.neck.y);ctx.lineTo(n.pelvis.x,n.pelvis.y);ctx.stroke();
+  ctx.lineWidth=.7;
+  const seg=(a,b)=>{ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();};
+  seg(n.shL,n.shR);seg(n.hipL,n.hipR);
+  for(const l of n.limbs)if(!l.c.torn)seg(l.a,l.b);
+  for(let k=0;k<4;k++){const t=.45+k*.13,a=lerpP(n.pelvis,n.neck,t),rx=(n.shR.x-n.shL.x)*.3,ry=(n.shR.y-n.shL.y)*.3;ctx.lineWidth=.45;ctx.beginPath();ctx.moveTo(a.x-rx,a.y-ry);ctx.lineTo(a.x+rx,a.y+ry);ctx.stroke();}
+  ctx.beginPath();ctx.arc(n.head.x,n.head.y,3.9,0,6.283);ctx.stroke();
+}
+function splitRuns(v){
+  const runs=[];let run=[v.pts[0]];
+  for(let i=0;i<v.cons.length;i++){
+    if(v.cons[i].torn){runs.push(run);run=[v.pts[i+1]];}else run.push(v.pts[i+1]);
+  }
+  runs.push(run);return runs;
+}
+function drawVessel(n,v){
+  const runs=splitRuns(v);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  runs.forEach((run,ri)=>{
+    if(run.length<2)return;
+    const off=run.map((p,i)=>{const a=run[Math.max(0,i-1)],b=run[Math.min(run.length-1,i+1)];const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;return[-dy/l*.5,dx/l*.5];});
+    for(const side of [1,-1]){
+      ctx.beginPath();
+      run.forEach((p,i)=>{const x=p.x+off[i][0]*side,y=p.y+off[i][1]*side;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+      ctx.strokeStyle=side>0?'#d63a3a':'#4a6fd8';ctx.lineWidth=.7;ctx.stroke();
+    }
+    if(ri===0&&!n.dead){
+      let tot=0;const cum=[0];
+      for(let i=1;i<run.length;i++){tot+=Math.hypot(run[i].x-run[i-1].x,run[i].y-run[i-1].y);cum.push(tot);}
+      const cnt=Math.max(1,Math.floor(tot/4.5));
+      for(let k=0;k<cnt;k++){
+        for(const side of [1,-1]){
+          let s=((n.flow+k/cnt)%1);if(side<0)s=1-s;
+          const d=s*tot;let i=1;while(i<cum.length-1&&cum[i]<d)i++;
+          const t=(d-cum[i-1])/((cum[i]-cum[i-1])||1),a=run[i-1],b=run[i];
+          ctx.fillStyle=side>0?'#ff9c94':'#a9c0ff';
+          ctx.beginPath();ctx.arc(a.x+(b.x-a.x)*t+off[i][0]*side,a.y+(b.y-a.y)*t+off[i][1]*side,.42,0,6.283);ctx.fill();
+        }
+      }
+    }
+  });
+}
+function drawOrgan(n,o,ang,isHover){
+  const p=o.p;
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(o.head?Math.atan2(n.head.y-n.neck.y,n.head.x-n.neck.x)+Math.PI/2:ang);
+  ctx.lineWidth=.35;ctx.strokeStyle='rgba(60,10,20,.6)';
+  const ell=(rx,ry,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,6.283);ctx.fill();ctx.stroke();};
+  switch(o.kind){
+    case'heart':{
+      const s=1+.28*n.pulse;ctx.scale(s*.82,s*.82);
+      ctx.fillStyle=n.dead?'#7a2a35':'#c8283a';
+      ctx.beginPath();ctx.moveTo(0,2.3);ctx.bezierCurveTo(-3.8,-.2,-2.6,-3.1,0,-1.3);ctx.bezierCurveTo(2.6,-3.1,3.8,-.2,0,2.3);ctx.fill();ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.ellipse(-1.2,-.7,.7,.4,-.5,0,6.283);ctx.fill();
+      break;}
+    case'lung':ell(2.2,3.4,'#e8a0aa');ctx.strokeStyle='rgba(120,40,60,.5)';ctx.beginPath();ctx.moveTo(0,-2.2);ctx.lineTo(0,1.8);ctx.moveTo(0,-.4);ctx.lineTo(-1,.6);ctx.moveTo(0,-.4);ctx.lineTo(1,.6);ctx.stroke();break;
+    case'liver':ctx.rotate(.15);ell(3.4,2,'#8a2f2a');break;
+    case'stomach':ctx.rotate(-.6);ell(2.2,1.6,'#d9857f');break;
+    case'gut':
+      ctx.strokeStyle='#e8a79d';ctx.lineWidth=1.3;ctx.lineJoin='round';ctx.beginPath();
+      for(let t=0;t<=1.001;t+=.04){const x=-3.2+6.4*t,y=Math.sin(t*15)*.9+(t<.5?-1:1)*0.8;t?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+      ctx.stroke();ctx.strokeStyle='rgba(120,40,40,.35)';ctx.lineWidth=.3;ctx.stroke();break;
+    case'brain':ell(3.2,2.6,'#f0b6c0');ctx.strokeStyle='rgba(150,70,90,.6)';ctx.lineWidth=.3;
+      ctx.beginPath();ctx.moveTo(0,-2.5);ctx.lineTo(0,2.4);ctx.moveTo(-2,-1);ctx.quadraticCurveTo(-1,0,-2.2,1);ctx.moveTo(2,-1);ctx.quadraticCurveTo(1,0,2.2,1);ctx.stroke();break;
+  }
+  if(isHover){ctx.strokeStyle='#fff';ctx.lineWidth=.45;ctx.setLineDash([.9,.7]);ctx.beginPath();ctx.arc(0,0,o.rad+1.2,0,6.283);ctx.stroke();}
+  ctx.restore();
+}
+function frameRender(){
+  const sx=S.shake>.1?(rnd()-.5)*S.shake:0,sy=S.shake>.1?(rnd()-.5)*S.shake:0;
+  ctx.setTransform(cs,0,0,cs,sx*cs,sy*cs);
+  drawSky();
+  renderGrid();
+  ctx.setTransform(1,0,0,1,sx*cs,sy*cs);ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(gridCv,0,0,W*cs,H*cs);
+  ctx.setTransform(cs,0,0,cs,sx*cs,sy*cs);
+  // Haut-Ebene
+  sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(0,0,skinCv.width,skinCv.height);
+  sctx.setTransform(cs,0,0,cs,0,0);
+  for(const n of npcs)drawSkin(sctx,n);
+  ctx.save();ctx.setTransform(1,0,0,1,sx*cs,sy*cs);ctx.globalAlpha=[1,.5,.12][S.view];ctx.drawImage(skinCv,0,0);ctx.restore();
+  // Innenleben
+  for(const n of npcs){
+    if(S.view>0){
+      drawBones(n);
+      for(const v of n.vessels)drawVessel(n,v);
+      let ux=n.neck.x-n.pelvis.x,uy=n.neck.y-n.pelvis.y;const ang=Math.atan2(uy,ux)+Math.PI/2;
+      for(const o of n.organs)drawOrgan(n,o,ang,hover&&hover.p===o.p);
+    }
+    for(const b of n.bleeds){if(n.blood>0){ctx.fillStyle='rgba(200,20,30,.9)';ctx.beginPath();ctx.arc(b.p.x,b.p.y,.5+.5*n.pulse,0,6.283);ctx.fill();}}
+  }
+  // hervorgehobenes Gefäß / Knochen
+  if(hover&&hover.p&&hover.p.kind!=='organ'){ctx.strokeStyle='#fff';ctx.lineWidth=.4;ctx.beginPath();ctx.arc(hover.p.x,hover.p.y,hover.p.kind==='vessel'?1.4:2.4,0,6.283);ctx.stroke();}
+  // Bomben
+  for(const b of bombs){
+    ctx.fillStyle='#22262c';ctx.beginPath();ctx.arc(b.x,b.y,2.4,0,6.283);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.arc(b.x-.8,b.y-.9,.8,0,6.283);ctx.fill();
+    ctx.strokeStyle='#8c939c';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(b.x+1.4,b.y-1.9);ctx.quadraticCurveTo(b.x+2.6,b.y-3.8,b.x+3.6,b.y-3.2);ctx.stroke();
+    const rate=3+8/Math.max(.3,b.t),on=Math.floor((S.fuse-b.t+b.t)*0+((performance.now()/1000)*rate))%2===0;
+    ctx.fillStyle=on?'#ff4a3a':'#5a1d19';ctx.beginPath();ctx.arc(b.x+3.6,b.y-3.2,.7,0,6.283);ctx.fill();
+    ctx.font='700 3.4px Manrope,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=.6;
+    const txt=b.t.toFixed(1);ctx.strokeText(txt,b.x,b.y-5.5);ctx.fillText(txt,b.x,b.y-5.5);
+  }
+  // Effekte (Staub, Druckwelle)
+  for(const d of fx.dust){ctx.fillStyle=`rgba(190,170,130,${Math.max(0,d.life)*.35})`;ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,6.283);ctx.fill();}
+  for(const f of fx.flashes){const gr=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r);gr.addColorStop(0,`rgba(255,255,255,${f.life*.9})`);gr.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,6.283);ctx.fill();}
+  for(const r of fx.rings){ctx.strokeStyle=`rgba(255,255,255,${r.life*.7})`;ctx.lineWidth=1.2*r.life+.2;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,6.283);ctx.stroke();}
+  // Cursor
+  if(S.mx>0&&S.mx<W){
+    if(['sand','wet','water','stone','erase'].includes(S.tool)){
+      ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=.35;ctx.beginPath();ctx.arc(S.mx,S.my,S.brush,0,6.283);ctx.stroke();
+    } else if(S.tool==='bomb'){
+      ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=.3;ctx.setLineDash([1.2,1]);ctx.beginPath();ctx.arc(S.mx,S.my,S.power,0,6.283);ctx.stroke();ctx.setLineDash([]);
+    }
+    if(S.tool==='hand'&&hover){
+      const p=hover.p; let label=p.name;
+      if(p.kind==='organ'&&p.name==='Herz')label+=` · ${hover.n.dead?'steht':Math.round(hover.n.bpm)+' bpm'}`;
+      if(hover.bomb)label='Bombe';
+      ctx.font='700 3.6px Manrope,system-ui,sans-serif';ctx.textAlign='left';ctx.lineWidth=.8;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.fillStyle='#fff';
+      ctx.strokeText(label,S.mx+4,S.my-3);ctx.fillText(label,S.mx+4,S.my-3);
+    }
+  }
+}
+
+/* ====================== Eingabe ====================== */
+function toGrid(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
+function pickTarget(x,y){
+  let best=null,bd=8;
+  for(const n of npcs)for(const p of n.pts){
+    const bonus=p.kind==='organ'?(n.organs.find(o=>o.p===p).rad):(p.kind==='vessel'?1.3:1);
+    const d=Math.hypot(p.x-x,p.y-y)-bonus;
+    if(d<bd){bd=d;best={p,n};}
+  }
+  for(const b of bombs){const d=Math.hypot(b.x-x,b.y-y)-2.5;if(d<bd){bd=d;best={bomb:b,p:{name:'Bombe',kind:'bomb'},n:null};}}
+  return best;
+}
+function spawnNPC(x,y){
+  if(npcs.length>=8)return;
+  const n=makeNPC(x,y+14);
+  for(let k=0;k<90;k++){
+    if(!n.pts.some(p=>hit(p.x,p.y,p.r)))break;
+    for(const p of n.pts){p.y-=1;p.oy-=1;}
+  }
+  npcs.push(n);uiNPC(true);
+}
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);
+  const [x,y]=toGrid(e);S.mx=x;S.my=y;S.down=true;S.lx=x;S.ly=y;
+  if(S.tool==='bomb'){
+    const t=bombs.find(b=>Math.hypot(b.x-x,b.y-y)<4);
+    if(t)t.t=0;else addBomb(x,y);
+  } else if(S.tool==='npc'){spawnNPC(x,y);}
+  else if(S.tool==='hand'){
+    const t=pickTarget(x,y);
+    if(t){
+      if(t.bomb){grab={bomb:t.bomb};t.bomb.pin=true;}
+      else{grab={p:t.p,n:t.n};t.p.pin=true;}
+    }
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=toGrid(e);S.mx=x;S.my=y;
+  if(S.tool==='hand'&&!grab)hover=pickTarget(x,y);
+  cv.style.cursor=S.tool==='hand'?(grab?'grabbing':hover?'grab':'default'):'crosshair';
+});
+function release(){
+  S.down=false;S.lx=null;
+  if(grab){if(grab.p)grab.p.pin=false;if(grab.bomb)grab.bomb.pin=false;grab=null;}
+}
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);
+cv.addEventListener('pointerleave',()=>{if(!S.down){S.mx=-99;hover=null;}});
+
+/* ====================== UI ====================== */
+const HINTS={
+  sand:'Sand: Halten und ziehen zum Schütten. Sand rutscht, bis er stabil liegt.',
+  wet:'Nasser Sand klebt zusammen. Damit lassen sich Mauern und Türme bauen.',
+  water:'Wasser fließt, füllt Gräben und macht Sand nass.',
+  stone:'Stein ist fest und lässt sich nur mit dem Radierer oder einer starken Bombe entfernen.',
+  erase:'Radierer: entfernt alles unter dem Pinsel.',
+  bomb:'Bombe: Klick setzt sie ab, nach der Zündzeit explodiert sie. Ein Klick auf eine Bombe zündet sie sofort.',
+  npc:'NPC: Klick setzt eine Figur mit Skelett, Organen und Adern ab. Bis zu 8.',
+  hand:'Hand: Körperteile, Organe und Adern greifen und ziehen. Zu starkes Ziehen reißt Adern und Gliedmaßen ab.'
+};
+const hintEl=document.getElementById('hint');
+function setTool(t){
+  S.tool=t;hover=null;
+  document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
+  hintEl.textContent=HINTS[t];
+  cv.style.cursor=t==='hand'?'default':'crosshair';
+}
+document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.tool)));
+const order=['sand','wet','water','stone','erase','bomb','npc','hand'];
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
+  const k=parseInt(e.key,10);if(k>=1&&k<=8)setTool(order[k-1]);
+  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();togglePause();}
+});
+const bind=(id,key,fmt)=>{const el=document.getElementById(id),o=document.getElementById(id+'O');el.addEventListener('input',()=>{S[key]=parseFloat(el.value);o.textContent=fmt?fmt(S[key]):S[key];});};
+bind('brush','brush');bind('power','power');bind('fuse','fuse',v=>String(v).replace('.',',')+' s');
+document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{
+  S.view=+b.dataset.view;document.querySelectorAll('#views button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+}));
+function togglePause(){S.paused=!S.paused;document.getElementById('pause').setAttribute('aria-pressed',S.paused);document.getElementById('pause').textContent=S.paused?'Weiter':'Pause';}
+document.getElementById('pause').addEventListener('click',togglePause);
+document.getElementById('slow').addEventListener('click',e=>{S.slow=!S.slow;e.currentTarget.setAttribute('aria-pressed',S.slow);});
+document.getElementById('detonate').addEventListener('click',()=>{for(const b of bombs)b.t=Math.min(b.t,.05+rnd()*.5);});
+document.getElementById('reset').addEventListener('click',()=>{buildScene();uiNPC(true);});
+document.getElementById('clear').addEventListener('click',()=>{
+  g.fill(0);border();np=0;bombs=[];grab=null;
+});
+const npcBox=document.getElementById('npcs');let npcSig='';
+function uiNPC(force){
+  const sig=npcs.map(n=>n.id+(n.dead?'d':'')+Math.round(n.blood*50)+Math.round(n.bpm/4)).join('|');
+  if(!force&&sig===npcSig)return;npcSig=sig;
+  if(!npcs.length){npcBox.innerHTML='<div class="empty">Noch keine NPCs. Mit Werkzeug 7 setzen.</div>';return;}
+  npcBox.innerHTML=npcs.map(n=>{
+    const st=n.dead?'Tot':n.blood>.85?'Gesund':n.blood>.45?'Verletzt':'Kritisch';
+    return `<div class="npc${n.dead?' dead':''}"><b>${n.name}</b><span>${st} · ${n.dead?'–':Math.round(n.bpm)+' bpm'}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,n.blood*100))}%"></i></div></div>`;
+  }).join('');
+}
+
+/* ====================== Hauptschleife ====================== */
+function tick(){
+  tickN++;
+  paintTick();
+  stampBodies();
+  step();step();
+  restoreBodies();
+  stepParticles();
+  updateBombs();
+  for(const n of npcs)updateNPC(n);
+  updateFx();
+}
+function resize(){
+  const m=document.querySelector('main'),aw=m.clientWidth-24,ah=m.clientHeight-24;
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  cs=Math.max(1,Math.min(aw*dpr/W,ah*dpr/H));
+  cv.width=Math.round(W*cs);cv.height=Math.round(H*cs);cv.style.width=(cv.width/dpr)+'px';cv.style.height=(cv.height/dpr)+'px';
+  skinCv.width=cv.width;skinCv.height=cv.height;
+}
+addEventListener('resize',resize);
+let last=performance.now(),acc=0,uiT=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!S.paused){
+    acc+=dt*(S.slow?.35:1);let c=0;
+    while(acc>=STEP&&c<3){tick();acc-=STEP;c++;}
+    if(c===3)acc=0;
+  }
+  frameRender();
+  uiT+=dt;if(uiT>.3){uiT=0;uiNPC(false);}
+  requestAnimationFrame(loop);
+}
+resize();buildScene();setTool('sand');uiNPC(true);
+window.__sb={S,g,W,H,get npcs(){return npcs;},get bombs(){return bombs;},addBomb,explode,tick,spawnNPC,get np(){return np;}};
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
