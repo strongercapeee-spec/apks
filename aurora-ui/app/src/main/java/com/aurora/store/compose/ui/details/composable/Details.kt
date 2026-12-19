@@ -116,18 +116,9 @@ fun Details(
                             AppState.Verifying::class ->
                                 stringResource(R.string.verifying_downloads)
 
-                            else -> buildList {
-                                add(
-                                    stringResource(
-                                        if (app.containsAds) {
-                                            R.string.details_contains_ads
-                                        } else {
-                                            R.string.details_no_ads
-                                        }
-                                    )
-                                )
-                                if (app.inAppPurchases.isNotBlank()) add(app.inAppPurchases)
-                            }.joinToString(separator = "  •  ")
+                            else -> {
+                                stringResource(R.string.version, versionName, versionCode)
+                            }
                         }
                     )
                 }
