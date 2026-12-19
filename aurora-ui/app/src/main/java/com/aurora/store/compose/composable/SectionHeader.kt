@@ -7,12 +7,15 @@
 package com.aurora.store.compose.composable
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,12 +77,19 @@ fun SectionHeader(
         }
         when {
             trailing != null -> trailing()
-            onClick != null -> Icon(
-                painter = painterResource(R.drawable.ic_arrow_right),
-                contentDescription = null,
-                modifier = Modifier.size(dimensionResource(R.dimen.icon_size_default)),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            onClick != null -> Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(dimensionResource(R.dimen.icon_size_default)),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }

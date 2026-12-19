@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
@@ -65,6 +66,23 @@ fun Actions(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        if (!isPrimaryActionEnabled && isSecondaryActionEnabled) {
+            // Download / install in progress: only the outlined cancel-style action is shown.
+            OutlinedButton(
+                modifier = widthModifier.heightIn(min = 52.dp),
+                onClick = onSecondaryAction,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = secondaryActionDisplayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            return@Column
+        }
+
         Button(
             modifier = widthModifier.heightIn(min = 52.dp),
             onClick = onPrimaryAction,

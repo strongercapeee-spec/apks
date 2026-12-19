@@ -99,6 +99,7 @@ import com.aurora.store.compose.ui.details.composable.PlayListing
 import com.aurora.store.compose.ui.details.composable.Privacy
 import com.aurora.store.compose.ui.details.composable.RatingAndReviews
 import com.aurora.store.compose.ui.details.composable.Screenshots
+import com.aurora.store.compose.ui.details.composable.Tags
 import com.aurora.store.compose.ui.details.composable.Testing
 import com.aurora.store.compose.ui.details.composable.UserReview
 import com.aurora.store.compose.ui.details.menu.AppDetailsMenu
@@ -740,6 +741,10 @@ private fun ScreenContentApp(
                                 )
                             }
                         }
+                    }
+
+                    item {
+                        Tags(app = app)
                     }
 
                     item {

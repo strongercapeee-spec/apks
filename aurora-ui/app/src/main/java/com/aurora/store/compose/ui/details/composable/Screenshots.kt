@@ -6,8 +6,6 @@
 
 package com.aurora.store.compose.ui.details.composable
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +48,6 @@ fun Screenshots(screenshots: List<Artwork>, onNavigateToScreenshot: (index: Int)
                 modifier = Modifier
                     .height(240.dp)
                     .clip(shape)
-                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape)
                     .clickable { onNavigateToScreenshot(distinctScreenshots.indexOf(artwork)) },
                 url = "${artwork.url}=rw-w480-v1-e15"
             )
