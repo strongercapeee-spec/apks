@@ -10,6 +10,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -125,6 +134,7 @@ private fun ScreenContent(
     val textFieldState = rememberTextFieldState()
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     var isSearching by rememberSaveable { mutableStateOf(false) }
+    var submittedQuery by rememberSaveable { mutableStateOf("") }
 
     val scaffoldNavigator = rememberListDetailPaneScaffoldNavigator<String>()
     val coroutineScope = rememberCoroutineScope()
@@ -145,22 +155,32 @@ private fun ScreenContent(
         if (textFieldState.text.toString() != trimmed) {
             textFieldState.setTextAndPlaceCursorAtEnd(trimmed)
         }
+        submittedQuery = trimmed
         onSearch(trimmed)
         isSearching = true
-        coroutineScope.launch { searchBarState.animateToCollapsed() }
     }
 
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!isSearching) runCatching { focusRequester.requestFocus() }
+    }
+
+    // Suggestions are shown while the text differs from the last submitted query.
+    val currentText = textFieldState.text.toString().trim()
+    val showSuggestions = currentText != submittedQuery
+
     @Composable
-    fun SearchBar() {
-        val inputField = @Composable {
+    fun SearchField() {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
             SearchBarDefaults.InputField(
-                // Only allow focus while expanded. Otherwise the collapsed field
-                // grabs focus whenever it is restored (returning from details,
-                // dismissing the popup on Android 8, ...) and the search bar
-                // reopens on its own. Tapping still expands via click detection.
-                modifier = Modifier.focusProperties {
-                    canFocus = searchBarState.targetValue == SearchBarValue.Expanded
-                },
+                modifier = Modifier.focusRequester(focusRequester),
                 searchBarState = searchBarState,
                 textFieldState = textFieldState,
                 onSearch = { query -> onRequestSearch(query) },
@@ -191,36 +211,44 @@ private fun ScreenContent(
                 }
             )
         }
-
-        AppBarWithSearch(
-            state = searchBarState,
-            inputField = inputField,
-            colors = SearchBarDefaults.appBarWithSearchColors(
-                appBarContainerColor = Color.Transparent
-            )
-        )
-        ExpandedDockedSearchBar(state = searchBarState, inputField = inputField) {
-            suggestions.forEach { suggestion ->
-                SearchSuggestionListItem(
-                    searchSuggestion = suggestion,
-                    onClick = { query -> onRequestSearch(query) },
-                    onAction = { query -> textFieldState.setTextAndPlaceCursorAtEnd(query.trim()) }
-                )
-            }
-        }
     }
 
     @Composable
     fun ListPane() {
         Scaffold(
-            topBar = { SearchBar() }
+            topBar = { SearchField() }
         ) { paddingValues ->
             Column(
                 modifier = Modifier
                     .padding(paddingValues)
                     .fillMaxSize()
-                    .padding(vertical = dimensionResource(R.dimen.spacing_medium))
             ) {
+                if (showSuggestions) {
+                    if (suggestions.isEmpty()) {
+                        Placeholder(
+                            painter = painterResource(R.drawable.ic_round_search),
+                            message = stringResource(R.string.search_hint)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(count = suggestions.size) { index ->
+                                val suggestion = suggestions[index]
+                                SearchSuggestionListItem(
+                                    searchSuggestion = suggestion,
+                                    onClick = { query -> onRequestSearch(query) },
+                                    onAction = { query ->
+                                        textFieldState.setTextAndPlaceCursorAtEnd(query.trim())
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    return@Column
+                }
+
                 FilterHeader(
                     isEnabled = isSearching && results.loadState.refresh is LoadState.NotLoading,
                     isAnonymous = isAnonymous,
@@ -232,7 +260,6 @@ private fun ScreenContent(
 
                     is LoadState.Error -> {
                         Placeholder(
-                            modifier = Modifier.padding(paddingValues),
                             painter = painterResource(R.drawable.ic_refresh),
                             message = stringResource(R.string.error),
                             actionLabel = stringResource(R.string.action_retry),
@@ -243,7 +270,6 @@ private fun ScreenContent(
                     else -> {
                         if (isSearching && results.itemCount == 0) {
                             Placeholder(
-                                modifier = Modifier.padding(paddingValues),
                                 painter = painterResource(R.drawable.ic_disclaimer),
                                 message = stringResource(R.string.no_apps_available)
                             )

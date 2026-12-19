@@ -41,6 +41,9 @@ jobs:
       - name: APK kompilieren (Paket-ID com.aurora.store)
         working-directory: aurora
         run: |
+          # Bei jedem Build höhere versionCode -> Update über die vorige Version klappt immer
+          sed -i "s/versionCode = 78/versionCode = $((100000 + ${{ github.run_number }}))/" app/build.gradle.kts
+          grep -n "versionCode" app/build.gradle.kts
           # Öffentlicher AOSP-Testschlüssel aus dem Aurora-Repo -> stabile Signatur zwischen Builds
           printf 'KEY_ALIAS=testkey\nKEY_PASSWORD=testkey\nSTORE_FILE=testkey.jks\n' > signing.properties
           chmod +x gradlew
