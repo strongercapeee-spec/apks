@@ -8,13 +8,19 @@ package com.aurora.store.compose.ui.details.composable
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,25 +131,47 @@ fun Details(
             }
         }
 
+        // Value on top, small caption below, thin dividers in between (Play-style stats strip)
         val stats = listOfNotNull(
-            app.labeledRating.takeIf { it.isNotBlank() && it != "0.0" }?.let { "$it ★" },
-            if (app.size > 0) CommonUtil.addSiPrefix(app.size) else null,
+            app.labeledRating.takeIf { it.isNotBlank() && it != "0.0" }?.let { "$it ★" to "" },
+            if (app.size > 0) CommonUtil.addSiPrefix(app.size) to "" else null,
             app.downloadString.takeIf { it.isNotBlank() }
+                ?.let { it to stringResource(R.string.app_info_downloads) }
         )
         if (stats.isNotEmpty()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                stats.forEach { value ->
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                stats.forEachIndexed { index, (value, caption) ->
+                    if (index > 0) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (caption.isNotEmpty()) {
+                            Text(
+                                text = caption,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

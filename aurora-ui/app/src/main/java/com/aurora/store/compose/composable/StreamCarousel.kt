@@ -6,12 +6,13 @@
 package com.aurora.store.compose.composable
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,7 +32,7 @@ import com.aurora.gplayapi.model.App
 import com.aurora.gplayapi.model.StreamBundle
 import com.aurora.gplayapi.model.StreamCluster
 import com.aurora.store.R
-import com.aurora.store.compose.composable.app.AppListItem
+import com.aurora.store.compose.composable.app.AppListRowItem
 import com.aurora.store.compose.composable.app.LargeAppListItem
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,17 +160,16 @@ internal fun ClusterRow(
 
     LazyRow(
         state = rowState,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        itemsIndexed(
-            items = cluster.apps.distinctBy { it.packageName },
-            key = { _, app -> app.packageName }
-        ) { _, app ->
-            AppListItem(
-                app = app,
-                onClick = { onAppClick(app) }
-            )
+        val pages = cluster.apps.distinctBy { it.packageName }.chunked(3)
+        items(items = pages, key = { page -> page.first().packageName }) { page ->
+            Column(modifier = Modifier.fillParentMaxWidth(0.92f)) {
+                page.forEach { app ->
+                    AppListRowItem(app = app, onClick = { onAppClick(app) })
+                }
+            }
         }
         if (cluster.hasNext()) {
             item(key = "shimmer_${cluster.id}") { ShimmerAppListItem() }

@@ -7,6 +7,9 @@ package com.aurora.store.compose.ui.main
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -249,18 +253,13 @@ fun MainScreen(
                                 }
                             },
                             icon = {
+                                val selected = pagerState.currentPage == tab.ordinal
                                 if (tab == MainTab.UPDATES && updateCount > 0) {
                                     BadgedBox(badge = { Badge { Text("$updateCount") } }) {
-                                        Icon(
-                                            painter = painterResource(tab.iconRes),
-                                            contentDescription = null
-                                        )
+                                        AnimatedNavIcon(tab.iconRes, selected)
                                     }
                                 } else {
-                                    Icon(
-                                        painter = painterResource(tab.iconRes),
-                                        contentDescription = null
-                                    )
+                                    AnimatedNavIcon(tab.iconRes, selected)
                                 }
                             },
                             label = { Text(stringResource(tab.labelRes)) }
@@ -465,4 +464,22 @@ private fun StoreTopBar(
             }
         }
     }
+}
+
+/** Icon that gives a small springy "pop" whenever its tab becomes selected. */
+@Composable
+private fun AnimatedNavIcon(@DrawableRes iconRes: Int, selected: Boolean) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioHighBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "navIconScale"
+    )
+    Icon(
+        modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale),
+        painter = painterResource(iconRes),
+        contentDescription = null
+    )
 }
