@@ -1,0 +1,61 @@
+name: Aurora Store (Clean UI) bauen
+
+on:
+  push:
+    paths:
+      - 'aurora-ui/**'
+      - '.github/workflows/aurora-store.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Aurora Store 4.8.6 (Commit-Hash aus dem offiziellen GitLab-Repo)
+  AURORA_COMMIT: 425156ec0f96de17a07e97a3fee2735b54cff172
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Aurora-Quellcode holen
+        run: |
+          git init aurora
+          cd aurora
+          git remote add origin https://gitlab.com/AuroraOSS/AuroraStore.git
+          git fetch --depth 1 origin "$AURORA_COMMIT"
+          git checkout FETCH_HEAD
+
+      - name: Neue UI-Dateien darüberlegen
+        run: cp -r aurora-ui/app/. aurora/app/
+
+      - name: APK kompilieren (Paket-ID com.aurora.store)
+        working-directory: aurora
+        run: |
+          # Öffentlicher AOSP-Testschlüssel aus dem Aurora-Repo -> stabile Signatur zwischen Builds
+          printf 'KEY_ALIAS=testkey\nKEY_PASSWORD=testkey\nSTORE_FILE=testkey.jks\n' > signing.properties
+          chmod +x gradlew
+          ./gradlew assembleVanillaRelease --no-daemon
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
+          echo "APK: $APK"
+          cp "$APK" ../aurora-store.apk
+
+      - name: Ins Release hochladen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-neueste
+          name: APKs (neueste Version)
+          body: |
+            Neueste automatisch gebaute APKs.
+            Auf eine .apk-Datei tippen → herunterladen → installieren.
+          files: aurora-store.apk
+          make_latest: true
