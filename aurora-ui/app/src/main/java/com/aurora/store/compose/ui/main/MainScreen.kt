@@ -262,7 +262,31 @@ fun MainScreen(
         },
         bottomBar = {
             // Flat, full-width bar like the Play Store: the pill marks the selected tab.
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.pointerInput(Unit) {
+                    // Drag a finger along the bar to switch tabs. The slots are: Games, Apps,
+                    // Search (ignored while dragging), Updates.
+                    var lastPage = -1
+                    detectHorizontalDragGestures(
+                        onDragStart = { lastPage = -1 },
+                        onHorizontalDrag = { change, _ ->
+                            val slot = (change.position.x / (size.width / 4f)).toInt()
+                                .coerceIn(0, 3)
+                            val page = when (slot) {
+                                0 -> MainTab.GAMES.ordinal
+                                1 -> MainTab.APPS.ordinal
+                                3 -> MainTab.UPDATES.ordinal
+                                else -> -1
+                            }
+                            if (page >= 0 && page != lastPage) {
+                                lastPage = page
+                                coroutineScope.launch { pagerState.animateScrollToPage(page) }
+                            }
+                        }
+                    )
+                }
+            ) {
                 // Visible order: Games, Apps, Search, Updates. `null` is the search entry, which
                 // opens the search screen instead of switching the pager page.
                 listOf(MainTab.GAMES, MainTab.APPS, null, MainTab.UPDATES).forEach { tab ->
