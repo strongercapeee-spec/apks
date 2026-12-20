@@ -181,6 +181,7 @@ private fun ScreenContent(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
         ) {
             SearchBarDefaults.InputField(

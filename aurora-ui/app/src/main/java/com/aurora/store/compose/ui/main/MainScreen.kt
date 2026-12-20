@@ -235,6 +235,7 @@ fun MainScreen(
     ) {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             StoreTopBar(
                 notificationCount = notificationCount,
@@ -247,6 +248,7 @@ fun MainScreen(
             GlassBar {
             NavigationBar(
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 windowInsets = WindowInsets(0, 0, 0, 0)
             ) {
                 // Visible order: Games, Apps, Search, Updates. `null` is the search entry, which
@@ -431,6 +433,7 @@ private fun StoreTopBar(
                 .height(48.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         ) {
             Row(
@@ -513,6 +516,7 @@ private fun GlassBar(content: @Composable () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             shadowElevation = 8.dp
         ) {
