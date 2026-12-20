@@ -2,6 +2,10 @@ name: APK bauen
 
 on:
   push:
+    # Aurora-Änderungen bauen nicht mehr die anderen Apps mit (spart Actions-Minuten)
+    paths-ignore:
+      - 'aurora-ui/**'
+      - '.github/workflows/aurora-store.yml'
   workflow_dispatch:
 
 permissions:
