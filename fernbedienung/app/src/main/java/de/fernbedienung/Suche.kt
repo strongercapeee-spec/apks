@@ -186,7 +186,7 @@ class Suche(private val ctx: Context, private val bei: () -> Unit) {
                 }
             }
             nsdListener += l
-            try { m.discoverServices(typ, NsdManager.PROTOCOL_DNSSD, l) } catch (_: Exception) {}
+            try { m.discoverServices(typ, 1 /* PROTOCOL_DNS_SD */, l) } catch (_: Exception) {}
         }
     }
 
