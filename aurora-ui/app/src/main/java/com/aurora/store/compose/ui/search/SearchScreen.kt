@@ -53,6 +53,7 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +82,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.aurora.extensions.emptyPagingItems
 import com.aurora.gplayapi.api.SearchSuggestion
 import com.aurora.gplayapi.model.App
+import com.aurora.gplayapi.model.Category
 import com.aurora.store.R
 import com.aurora.store.compose.composable.ContainedLoadingIndicator
 import com.aurora.store.compose.composable.Placeholder
@@ -88,11 +90,13 @@ import com.aurora.store.compose.composable.ScrollHint
 import com.aurora.store.compose.composable.SearchSuggestionListItem
 import com.aurora.store.compose.composable.app.LargeAppListItem
 import com.aurora.store.compose.navigation.Destination
+import com.aurora.store.compose.ui.apps.CategoriesContent
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import com.aurora.store.compose.ui.details.AppDetailsScreen
 import com.aurora.store.data.model.SearchFilter
 import com.aurora.store.viewmodel.search.SearchViewModel
+import com.aurora.store.viewmodel.category.CategoryViewModel
 import kotlin.random.Random
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -164,11 +168,6 @@ private fun ScreenContent(
         focusManager.clearFocus()
     }
 
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (!isSearching) runCatching { focusRequester.requestFocus() }
-    }
-
     // Suggestions are shown while the text differs from the last submitted query.
     val currentText = textFieldState.text.toString().trim()
     val showSuggestions = currentText != submittedQuery
@@ -185,7 +184,6 @@ private fun ScreenContent(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
         ) {
             SearchBarDefaults.InputField(
-                modifier = Modifier.focusRequester(focusRequester),
                 searchBarState = searchBarState,
                 textFieldState = textFieldState,
                 onSearch = { query -> onRequestSearch(query) },
@@ -228,12 +226,15 @@ private fun ScreenContent(
                     .padding(paddingValues)
                     .fillMaxSize()
             ) {
+                if (currentText.isEmpty()) {
+                    DiscoverContent(
+                        onCategoryClick = { onNavigateTo(Destination.CategoryBrowse(it)) }
+                    )
+                    return@Column
+                }
                 if (showSuggestions) {
                     if (suggestions.isEmpty()) {
-                        Placeholder(
-                            painter = painterResource(R.drawable.ic_round_search),
-                            message = stringResource(R.string.search_hint)
-                        )
+                        Box(modifier = Modifier.fillMaxSize())
                     } else {
                         val suggestionState = rememberLazyListState()
                         LaunchedEffect(suggestionState.isScrollInProgress) {
@@ -354,6 +355,39 @@ private fun ScreenContent(
         listPane = { AnimatedPane { ListPane() } },
         detailPane = { AnimatedPane { DetailPane() } }
     )
+}
+
+/**
+ * Shown while the search field is empty: browse apps or games by category instead of a blank page.
+ */
+@Composable
+private fun DiscoverContent(onCategoryClick: (Category) -> Unit) {
+    var pageType by rememberSaveable { mutableIntStateOf(0) }
+    val appsModel: CategoryViewModel = hiltViewModel(key = "search_category_0")
+    val gamesModel: CategoryViewModel = hiltViewModel(key = "search_category_1")
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = pageType == 0,
+                onClick = { pageType = 0 },
+                label = { Text(stringResource(R.string.title_apps)) }
+            )
+            FilterChip(
+                selected = pageType == 1,
+                onClick = { pageType = 1 },
+                label = { Text(stringResource(R.string.title_games)) }
+            )
+        }
+        CategoriesContent(
+            pageType = pageType,
+            viewModel = if (pageType == 0) appsModel else gamesModel,
+            onCategoryClick = onCategoryClick
+        )
+    }
 }
 
 @Composable

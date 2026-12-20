@@ -107,10 +107,6 @@ fun StreamCarousel(
                 )
             }
         } else {
-            val heroApps = if (showHero) clusters.first().apps.take(5) else emptyList()
-            if (heroApps.size >= 3) {
-                item(key = "hero") { HeroCarousel(apps = heroApps, onAppClick = onAppClick) }
-            }
             clusters.forEach { cluster ->
                 item(key = "header_${cluster.id}") {
                     SectionHeader(
