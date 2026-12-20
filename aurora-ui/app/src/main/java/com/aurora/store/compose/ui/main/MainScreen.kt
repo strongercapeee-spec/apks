@@ -568,9 +568,17 @@ private fun GlassTabBar(pagerState: PagerState, updateCount: Int, onSearch: () -
                                     // The pager follows the finger 1:1; it snaps on release.
                                     val slotPos = change.position.x / slotWidthPx - 0.5f
                                     val pageFloat = pageForSlotPosition(slotPos)
-                                    val page = floor(pageFloat).toInt().coerceIn(0, 2)
-                                    val fraction = (pageFloat - page).coerceIn(0f, 0.999f)
-                                    scope.launch { pagerState.scrollToPage(page, fraction) }
+                                    // scrollToPage only accepts offsets in -0.5..0.5, so
+                                    // target the nearest page and use the remainder as offset.
+                                    val page = pageFloat.roundToInt().coerceIn(0, 2)
+                                    val fraction = when (page) {
+                                        0 -> (pageFloat - page).coerceIn(0f, 0.5f)
+                                        2 -> (pageFloat - page).coerceIn(-0.5f, 0f)
+                                        else -> (pageFloat - page).coerceIn(-0.5f, 0.5f)
+                                    }
+                                    scope.launch {
+                                        runCatching { pagerState.scrollToPage(page, fraction) }
+                                    }
                                 }
                             )
                         }
