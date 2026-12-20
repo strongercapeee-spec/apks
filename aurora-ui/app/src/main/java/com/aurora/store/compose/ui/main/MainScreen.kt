@@ -276,7 +276,7 @@ fun MainScreen(
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = true,
-                beyondViewportPageCount = MainTab.entries.size - 1,
+                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 when (MainTab.entries[page]) {
@@ -485,6 +485,11 @@ private fun AnimatedNavIcon(
 
 private fun slotOfPage(page: Int): Int = if (page >= 2) 3 else page
 
+private fun pageForSlotPosition(slotPos: Float): Float = when {
+    slotPos <= 1f -> slotPos.coerceAtLeast(0f)
+    else -> (1f + (slotPos - 1f) / 2f).coerceAtMost(2f)
+}
+
 private fun pageOfSlot(slot: Int): Int? = when (slot) {
     0 -> 0
     1 -> 1
@@ -533,7 +538,6 @@ private fun GlassTabBar(pagerState: PagerState, updateCount: Int, onSearch: () -
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val slotWidth = maxWidth / 4
             val slotWidthPx = with(density) { slotWidth.toPx() }
-            var lastTarget by remember { mutableStateOf(-1) }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -552,20 +556,21 @@ private fun GlassTabBar(pagerState: PagerState, updateCount: Int, onSearch: () -
                         .height(72.dp)
                         .pointerInput(slotWidthPx) {
                             detectHorizontalDragGestures(
-                                onDragStart = {
-                                    dragging = true
-                                    lastTarget = -1
+                                onDragStart = { dragging = true },
+                                onDragEnd = {
+                                    dragging = false
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(pagerState.currentPage)
+                                    }
                                 },
-                                onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                                 onHorizontalDrag = { change, _ ->
-                                    val slot = (change.position.x / slotWidthPx).toInt()
-                                        .coerceIn(0, 3)
-                                    val page = pageOfSlot(slot)
-                                    if (page != null && page != lastTarget) {
-                                        lastTarget = page
-                                        scope.launch { pagerState.animateScrollToPage(page) }
-                                    }
+                                    // The pager follows the finger 1:1; it snaps on release.
+                                    val slotPos = change.position.x / slotWidthPx - 0.5f
+                                    val pageFloat = pageForSlotPosition(slotPos)
+                                    val page = floor(pageFloat).toInt().coerceIn(0, 2)
+                                    val fraction = (pageFloat - page).coerceIn(0f, 0.999f)
+                                    scope.launch { pagerState.scrollToPage(page, fraction) }
                                 }
                             )
                         }

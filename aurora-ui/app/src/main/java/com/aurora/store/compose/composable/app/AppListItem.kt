@@ -37,6 +37,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.aurora.gplayapi.model.App
 import com.aurora.store.R
+import com.aurora.store.compose.composable.sizedIcon
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
 
@@ -69,8 +70,7 @@ fun AppListItem(modifier: Modifier = Modifier, app: App, onClick: () -> Unit = {
                     shape = RoundedCornerShape(20.dp)
                 ),
             model = ImageRequest.Builder(LocalContext.current)
-                .data(app.iconArtwork.url)
-                .crossfade(true)
+                .data(app.iconArtwork.url.sizedIcon(256))
                 .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop
@@ -114,8 +114,7 @@ fun AppListRowItem(modifier: Modifier = Modifier, app: App, onClick: () -> Unit 
                 .size(68.dp)
                 .clip(RoundedCornerShape(16.dp)),
             model = ImageRequest.Builder(LocalContext.current)
-                .data(app.iconArtwork.url)
-                .crossfade(true)
+                .data(app.iconArtwork.url.sizedIcon(192))
                 .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop

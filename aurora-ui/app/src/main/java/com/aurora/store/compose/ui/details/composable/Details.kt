@@ -24,6 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +40,7 @@ import androidx.compose.ui.tooling.preview.PreviewWrapper
 import androidx.compose.ui.unit.dp
 import com.aurora.gplayapi.model.App
 import com.aurora.store.R
+import com.aurora.store.compose.composable.sizedIcon
 import com.aurora.store.compose.composable.VersionChangeText
 import com.aurora.store.compose.composable.app.AnimatedAppIcon
 import com.aurora.store.compose.preview.AppPreviewProvider
@@ -58,8 +64,20 @@ fun Details(
     val context = LocalContext.current
     val versionName = if (state is AppState.Installed) state.versionName else app.versionName
     val versionCode = if (state is AppState.Installed) state.versionCode else app.versionCode
-    val speed = if (state is AppState.Downloading) state.speed else 0
-    val timeRemaining = if (state is AppState.Downloading) state.timeRemaining else 0
+    val rawSpeed = if (state is AppState.Downloading) state.speed else 0
+    val rawTimeRemaining = if (state is AppState.Downloading) state.timeRemaining else 0
+
+    // The raw values jump around from tick to tick; show a smoothed value so the time is calm.
+    var speed by remember { mutableStateOf(0L) }
+    var timeRemaining by remember { mutableStateOf(-1L) }
+    LaunchedEffect(rawSpeed, rawTimeRemaining) {
+        speed = if (speed <= 0L) rawSpeed else (speed * 0.85 + rawSpeed * 0.15).toLong()
+        timeRemaining = when {
+            rawTimeRemaining < 0 -> -1L
+            timeRemaining < 0 -> rawTimeRemaining
+            else -> (timeRemaining * 0.85 + rawTimeRemaining * 0.15).toLong()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -70,7 +88,7 @@ fun Details(
         Row(modifier = Modifier.fillMaxWidth()) {
             AnimatedAppIcon(
                 modifier = Modifier.requiredSize(88.dp),
-                iconUrl = app.iconArtwork.url,
+                iconUrl = app.iconArtwork.url.sizedIcon(256),
                 inProgress = state.inProgress(),
                 progress = state.progress()
             )
@@ -134,6 +152,7 @@ fun Details(
         // Value on top, small caption below, thin dividers in between (Play-style stats strip)
         val stats = listOfNotNull(
             app.labeledRating.takeIf { it.isNotBlank() && it != "0.0" }?.let { "$it ★" to "" },
+            app.contentRating.title.takeIf { it.isNotBlank() }?.let { it to "" },
             if (app.size > 0) CommonUtil.addSiPrefix(app.size) to "" else null,
             app.downloadString.takeIf { it.isNotBlank() }
                 ?.let { it to stringResource(R.string.app_info_downloads) }

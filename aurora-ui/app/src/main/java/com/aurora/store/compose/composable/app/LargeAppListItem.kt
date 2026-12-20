@@ -24,6 +24,7 @@ import coil3.request.crossfade
 import com.aurora.extensions.requiresGMS
 import com.aurora.gplayapi.model.App
 import com.aurora.store.R
+import com.aurora.store.compose.composable.sizedIcon
 import com.aurora.store.compose.composable.AuroraListItem
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
@@ -45,8 +46,7 @@ fun LargeAppListItem(modifier: Modifier = Modifier, app: App, onClick: () -> Uni
                     .requiredSize(dimensionResource(R.dimen.icon_size_medium))
                     .clip(RoundedCornerShape(dimensionResource(R.dimen.radius_medium))),
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(app.iconArtwork.url)
-                    .crossfade(true)
+                    .data(app.iconArtwork.url.sizedIcon(160))
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop
@@ -60,6 +60,11 @@ private fun buildAppExtras(app: App): String = buildList {
     add(if (app.size > 0) CommonUtil.addSiPrefix(app.size) else app.downloadString)
     if (app.labeledRating.isNotBlank() && app.labeledRating != "0.0") add("${app.labeledRating}★")
     add(stringResource(if (app.isFree) R.string.details_free else R.string.details_paid))
+    add(
+        stringResource(
+            if (app.containsAds) R.string.details_contains_ads else R.string.details_no_ads
+        )
+    )
     if (app.requiresGMS()) add(stringResource(R.string.details_gsf_dependent))
 }.joinToString(separator = "  •  ")
 
