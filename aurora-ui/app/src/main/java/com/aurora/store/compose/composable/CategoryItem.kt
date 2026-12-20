@@ -41,10 +41,9 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .height(76.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -65,9 +64,8 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
                 modifier = Modifier
-                    .requiredSize(dimensionResource(R.dimen.icon_size_category))
+                    .requiredSize(48.dp)
                     .clip(RoundedCornerShape(dimensionResource(R.dimen.radius_small)))
             )
         }
