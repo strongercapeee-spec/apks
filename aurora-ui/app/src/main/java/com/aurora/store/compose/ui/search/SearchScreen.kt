@@ -9,6 +9,7 @@ package com.aurora.store.compose.ui.search
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,6 +133,7 @@ private fun ScreenContent(
     onNavigateTo: (Destination) -> Unit = {}
 ) {
     val activity = LocalActivity.current as? ComponentActivity
+    val focusManager = LocalFocusManager.current
     val textFieldState = rememberTextFieldState()
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -158,6 +161,7 @@ private fun ScreenContent(
         submittedQuery = trimmed
         onSearch(trimmed)
         isSearching = true
+        focusManager.clearFocus()
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -177,7 +181,8 @@ private fun ScreenContent(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
         ) {
             SearchBarDefaults.InputField(
                 modifier = Modifier.focusRequester(focusRequester),
@@ -230,7 +235,12 @@ private fun ScreenContent(
                             message = stringResource(R.string.search_hint)
                         )
                     } else {
+                        val suggestionState = rememberLazyListState()
+                        LaunchedEffect(suggestionState.isScrollInProgress) {
+                            if (suggestionState.isScrollInProgress) focusManager.clearFocus()
+                        }
                         LazyColumn(
+                            state = suggestionState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 24.dp)
                         ) {
@@ -275,6 +285,9 @@ private fun ScreenContent(
                             )
                         } else {
                             val listState = rememberLazyListState()
+                            LaunchedEffect(listState.isScrollInProgress) {
+                                if (listState.isScrollInProgress) focusManager.clearFocus()
+                            }
                             Box(modifier = Modifier.fillMaxSize()) {
                                 LazyColumn(
                                     state = listState,

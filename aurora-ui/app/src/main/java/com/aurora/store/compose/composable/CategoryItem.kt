@@ -43,7 +43,8 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
             .fillMaxWidth()
             .height(76.dp),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.60f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),

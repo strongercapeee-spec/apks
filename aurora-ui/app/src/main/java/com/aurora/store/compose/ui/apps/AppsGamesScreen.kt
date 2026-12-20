@@ -94,7 +94,7 @@ fun AppsGamesScreen(
             modifier = Modifier.fillMaxSize(),
             state = pagerState,
             verticalAlignment = Alignment.Top,
-            userScrollEnabled = false
+            userScrollEnabled = true
         ) { page ->
             when (tabs[page]) {
                 AppsTab.FOR_YOU -> ForYouContent(
