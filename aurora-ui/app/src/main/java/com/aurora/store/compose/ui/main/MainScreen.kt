@@ -7,6 +7,21 @@ package com.aurora.store.compose.ui.main
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -245,51 +260,11 @@ fun MainScreen(
             )
         },
         bottomBar = {
-            GlassBar {
-            NavigationBar(
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                windowInsets = WindowInsets(0, 0, 0, 0)
-            ) {
-                // Visible order: Games, Apps, Search, Updates. `null` is the search entry, which
-                // opens the search screen instead of switching the pager page.
-                listOf(MainTab.GAMES, MainTab.APPS, null, MainTab.UPDATES).forEach { tab ->
-                    if (tab == null) {
-                        NavigationBarItem(
-                            selected = false,
-                            onClick = { onNavigateTo(Destination.Search) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_round_search),
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(stringResource(R.string.action_search)) }
-                        )
-                    } else {
-                        NavigationBarItem(
-                            selected = pagerState.currentPage == tab.ordinal,
-                            onClick = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(tab.ordinal)
-                                }
-                            },
-                            icon = {
-                                val selected = pagerState.currentPage == tab.ordinal
-                                if (tab == MainTab.UPDATES && updateCount > 0) {
-                                    BadgedBox(badge = { Badge { Text("$updateCount") } }) {
-                                        AnimatedNavIcon(tab.iconRes, selected)
-                                    }
-                                } else {
-                                    AnimatedNavIcon(tab.iconRes, selected)
-                                }
-                            },
-                            label = { Text(stringResource(tab.labelRes)) }
-                        )
-                    }
-                }
-            }
-            }
+            GlassTabBar(
+                pagerState = pagerState,
+                updateCount = updateCount,
+                onSearch = { onNavigateTo(Destination.Search) }
+            )
         }
     ) { paddingValues ->
         Box(
@@ -487,7 +462,11 @@ private fun StoreTopBar(
 
 /** Icon that gives a small springy "pop" whenever its tab becomes selected. */
 @Composable
-private fun AnimatedNavIcon(@DrawableRes iconRes: Int, selected: Boolean) {
+private fun AnimatedNavIcon(
+    @DrawableRes iconRes: Int,
+    selected: Boolean,
+    tint: Color = LocalContentColor.current
+) {
     val scale by animateFloatAsState(
         targetValue = if (selected) 1.15f else 1f,
         animationSpec = spring(
@@ -499,28 +478,186 @@ private fun AnimatedNavIcon(@DrawableRes iconRes: Int, selected: Boolean) {
     Icon(
         modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale),
         painter = painterResource(iconRes),
-        contentDescription = null
+        contentDescription = null,
+        tint = tint
     )
 }
 
-/** Floating, translucent "glass" container for the bottom navigation. */
+private fun slotOfPage(page: Int): Int = if (page >= 2) 3 else page
+
+private fun pageOfSlot(slot: Int): Int? = when (slot) {
+    0 -> 0
+    1 -> 1
+    3 -> 2
+    else -> null
+}
+
+/**
+ * Floating glass tab bar. A pill follows the pager while swiping and also follows the finger when
+ * you drag along the bar; a small label bubble shows the tab you are over while dragging.
+ * Slots: Games, Apps, Search (opens the search screen), Updates.
+ */
 @Composable
-private fun GlassBar(content: @Composable () -> Unit) {
+private fun GlassTabBar(pagerState: PagerState, updateCount: Int, onSearch: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var dragging by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(
+        targetValue = if (dragging) 1f else 0f,
+        label = "bubbleLift"
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (dragging) 1.12f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pillScale"
+    )
+
+    val fractionalPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
+    val lo = floor(fractionalPage).toInt().coerceIn(0, 2)
+    val hi = (lo + 1).coerceAtMost(2)
+    val t = (fractionalPage - lo).coerceIn(0f, 1f)
+    val pos = slotOfPage(lo) + (slotOfPage(hi) - slotOfPage(lo)) * t
+    val selectedSlot = pos.roundToInt().coerceIn(0, 3)
+
+    val slots = listOf(MainTab.GAMES, MainTab.APPS, null, MainTab.UPDATES)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp, top = 4.dp)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            shadowElevation = 8.dp
-        ) {
-            content()
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val slotWidth = maxWidth / 4
+            val slotWidthPx = with(density) { slotWidth.toPx() }
+            var lastTarget by remember { mutableStateOf(-1) }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                ),
+                shadowElevation = 8.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .pointerInput(slotWidthPx) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    lastTarget = -1
+                                },
+                                onDragEnd = { dragging = false },
+                                onDragCancel = { dragging = false },
+                                onHorizontalDrag = { change, _ ->
+                                    val slot = (change.position.x / slotWidthPx).toInt()
+                                        .coerceIn(0, 3)
+                                    val page = pageOfSlot(slot)
+                                    if (page != null && page != lastTarget) {
+                                        lastTarget = page
+                                        scope.launch { pagerState.animateScrollToPage(page) }
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    // Sliding pill
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset((pos * slotWidthPx).roundToInt(), 0) }
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .padding(horizontal = 6.dp, vertical = 8.dp)
+                            .graphicsLayer(scaleX = pillScale, scaleY = pillScale)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                    )
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        slots.forEachIndexed { index, tab ->
+                            val selected = selectedSlot == index
+                            val tint = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (tab == null) {
+                                            onSearch()
+                                        } else {
+                                            scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                val iconRes = tab?.iconRes ?: R.drawable.ic_round_search
+                                if (tab == MainTab.UPDATES && updateCount > 0) {
+                                    BadgedBox(badge = { Badge { Text("$updateCount") } }) {
+                                        AnimatedNavIcon(iconRes, selected, tint)
+                                    }
+                                } else {
+                                    AnimatedNavIcon(iconRes, selected, tint)
+                                }
+                                Text(
+                                    text = stringResource(tab?.labelRes ?: R.string.action_search),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tint,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Label bubble above the tab under the finger (only while dragging)
+            if (lift > 0.01f) {
+                val bubbleLabel = stringResource(
+                    slots[selectedSlot]?.labelRes ?: R.string.action_search
+                )
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (pos * slotWidthPx).roundToInt(),
+                                -(with(density) { 52.dp.toPx() } * lift).roundToInt()
+                            )
+                        }
+                        .width(slotWidth)
+                        .graphicsLayer(alpha = lift),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        shadowElevation = 4.dp
+                    ) {
+                        Text(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            text = bubbleLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
     }
 }
