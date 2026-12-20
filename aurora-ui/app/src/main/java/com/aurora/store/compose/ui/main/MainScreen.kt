@@ -100,8 +100,9 @@ private enum class MainTab(
     @StringRes val labelRes: Int,
     @DrawableRes val iconRes: Int
 ) {
-    APPS(R.string.title_apps, R.drawable.ic_apps),
+    // Same order as the bottom bar, so swiping left/right matches the tabs
     GAMES(R.string.title_games, R.drawable.ic_games),
+    APPS(R.string.title_apps, R.drawable.ic_apps),
     UPDATES(R.string.title_updates, R.drawable.ic_updates)
 }
 
@@ -125,10 +126,12 @@ fun MainScreen(
 
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
-        initialPage = initialTab.coerceIn(
-            0,
-            MainTab.entries.size - 1
-        )
+        // initialTab keeps its old meaning: 0 = Apps, 1 = Games, 2 = Updates
+        initialPage = when (initialTab) {
+            1 -> MainTab.GAMES
+            2 -> MainTab.UPDATES
+            else -> MainTab.APPS
+        }.ordinal
     ) {
         MainTab.entries.size
     }
@@ -237,7 +240,6 @@ fun MainScreen(
                 notificationCount = notificationCount,
                 onSearch = { onNavigateTo(Destination.Search) },
                 onNotifications = { onNavigateTo(Destination.Notifications) },
-                onDownloads = { onNavigateTo(Destination.Downloads) },
                 onMore = { showMoreSheet = true }
             )
         },
@@ -412,7 +414,6 @@ private fun StoreTopBar(
     notificationCount: Int,
     onSearch: () -> Unit,
     onNotifications: () -> Unit,
-    onDownloads: () -> Unit,
     onMore: () -> Unit
 ) {
     Row(
@@ -430,7 +431,7 @@ private fun StoreTopBar(
                 .height(48.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -462,12 +463,6 @@ private fun StoreTopBar(
                     contentDescription = stringResource(R.string.title_notifications)
                 )
             }
-        }
-        IconButton(onClick = onDownloads) {
-            Icon(
-                painter = painterResource(R.drawable.ic_download_manager),
-                contentDescription = stringResource(R.string.title_download_manager)
-            )
         }
         Surface(
             onClick = onMore,
@@ -518,7 +513,7 @@ private fun GlassBar(content: @Composable () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             shadowElevation = 8.dp
         ) {
             content()
