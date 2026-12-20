@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewWrapper
@@ -41,11 +42,10 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(76.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.60f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            .height(72.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -55,7 +55,7 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
             Text(
                 modifier = Modifier.weight(1f),
                 text = category.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -67,7 +67,7 @@ fun CategoryItem(modifier: Modifier = Modifier, category: Category, onClick: () 
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .requiredSize(48.dp)
+                    .requiredSize(44.dp)
                     .clip(RoundedCornerShape(dimensionResource(R.dimen.radius_small)))
             )
         }

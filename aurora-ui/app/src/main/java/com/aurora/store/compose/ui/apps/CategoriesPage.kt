@@ -75,8 +75,8 @@ private fun CategoriesBody(list: List<Category>?, onCategoryClick: (Category) ->
             modifier = Modifier.fillMaxSize(),
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(items = list, key = { it.title }) { category ->
                 CategoryItem(
