@@ -32,6 +32,10 @@ class Geraet(val ip: String) {
     var name: String = ""
     var art: Art = Art.ANDERE
     val infos = linkedSetOf<String>()
+    val ports = sortedSetOf<Int>()
+
+    /** Sinnvollster Port zum Senden eigener Signale. */
+    fun besterPort(): Int? = listOf(4352, 8060, 8001, 3000, 3629, 23, 7142, 80, 8080).firstOrNull { it in ports } ?: ports.firstOrNull()
 }
 
 /** Sucht Fernseher/Beamer im WLAN: SSDP, mDNS und ein Port-Scan des eigenen /24-Netzes. */
@@ -51,12 +55,13 @@ class Suche(private val ctx: Context, private val bei: () -> Unit) {
     fun liste(): List<Geraet> = geraete.values.sortedWith(compareByDescending<Geraet> { it.art.rang }.thenBy { it.ip })
 
     @Synchronized
-    private fun eintrag(ip: String, art: Art?, name: String?, info: String?) {
+    private fun eintrag(ip: String, art: Art?, name: String?, info: String?, port: Int? = null) {
         if (ip.contains(':')) return
         val g = geraete.getOrPut(ip) { Geraet(ip) }
         if (art != null && art.rang > g.art.rang) g.art = art
         if (!name.isNullOrBlank() && (g.name.isEmpty() || name.length > g.name.length && g.name == g.ip)) g.name = name
         if (!info.isNullOrBlank()) g.infos += info
+        if (port != null) g.ports += port
         bei()
     }
 
@@ -75,7 +80,7 @@ class Suche(private val ctx: Context, private val bei: () -> Unit) {
         try { mdns(p) } catch (_: Exception) {}
         p.execute { try { portScan(p) } catch (_: Exception) {} }
         Thread {
-            try { Thread.sleep(22000) } catch (_: InterruptedException) {}
+            try { Thread.sleep(45000) } catch (_: InterruptedException) {}
             stop()
         }.start()
     }
@@ -197,28 +202,72 @@ class Suche(private val ctx: Context, private val bei: () -> Unit) {
         return lp.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>().firstOrNull()?.hostAddress
     }
 
+    private val scanPorts = listOf(
+        8060 to Art.ROKU, 8001 to Art.SAMSUNG, 8002 to Art.SAMSUNG, 3000 to Art.LG, 3001 to Art.LG, 4352 to Art.PJLINK,
+        23 to null, 80 to null, 443 to null, 554 to null, 3629 to null, 5000 to null, 7000 to null, 7142 to null,
+        8008 to Art.CAST, 8009 to Art.CAST, 6466 to Art.ANDROIDTV, 6467 to Art.ANDROIDTV, 8080 to null, 9090 to null,
+        10000 to null, 41794 to null
+    )
+
+    /** Hersteller-Stichwörter in Titel/Server-Zeile → Gerätename. */
+    private fun httpErkennen(ip: String, port: Int): Pair<String?, String?> {
+        return try {
+            val c = java.net.URL("http://$ip:$port/").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 1200; c.readTimeout = 1500
+            val server = c.getHeaderField("Server")
+            val body = try { (if (c.responseCode < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText().take(20000) } } catch (_: Exception) { null }
+            val titel = body?.let { Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.trim() }
+            titel?.ifEmpty { null } to server
+        } catch (_: Exception) { null to null }
+    }
+
+    private fun klassifiziere(text: String): Art? {
+        val t = text.lowercase()
+        return when {
+            "roku" in t -> Art.ROKU
+            "samsung" in t -> Art.SAMSUNG
+            "webos" in t || "lg " in t || t.startsWith("lg") -> Art.LG
+            "pjlink" in t -> Art.PJLINK
+            else -> null
+        }
+    }
+
     private fun portScan(p: ExecutorService) {
-        val eigen = eigeneIp() ?: return
-        val basis = eigen.substringBeforeLast('.')
-        val ports = listOf(8060 to Art.ROKU, 8001 to Art.SAMSUNG, 3000 to Art.LG, 4352 to Art.PJLINK)
-        for (i in 1..254) {
-            val ip = "$basis.$i"
-            if (ip == eigen) continue
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val la = cm.getLinkProperties(cm.activeNetwork)?.linkAddresses?.firstOrNull { it.address is Inet4Address } ?: return
+        val eigen = la.address.hostAddress ?: return
+        val teile = eigen.split('.').map { it.toInt() }
+        val praefix = la.prefixLength.coerceIn(22, 24)
+        val anzahl = 1 shl (32 - praefix)
+        val eigenNr = (teile[0] shl 24) or (teile[1] shl 16) or (teile[2] shl 8) or teile[3]
+        val netz = eigenNr and (anzahl - 1).inv()
+        for (n in 1 until anzahl - 1) {
+            val a = netz + n
+            if (a == eigenNr) continue
+            val ip = "${(a shr 24) and 255}.${(a shr 16) and 255}.${(a shr 8) and 255}.${a and 255}"
             p.execute {
-                for ((port, art) in ports) {
+                for ((port, art) in scanPorts) {
                     if (!laeuft) return@execute
-                    val offen = try {
-                        Socket().use { it.connect(InetSocketAddress(ip, port), 350); true }
-                    } catch (_: Exception) { false }
+                    val offen = try { Socket().use { it.connect(InetSocketAddress(ip, port), 300); true } } catch (_: Exception) { false }
                     if (!offen) continue
                     var name: String? = null
-                    when (art) {
-                        Art.ROKU -> name = httpHol("http://$ip:8060/query/device-info")?.let { xmlWert(it, "friendly-device-name") ?: xmlWert(it, "user-device-name") }
-                        Art.SAMSUNG -> name = httpHol("http://$ip:8001/api/v2/")?.let { Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-                        Art.PJLINK -> name = PjSteuerung(ip).name()
-                        else -> {}
+                    var a2 = art
+                    var info = "Port $port offen"
+                    when (port) {
+                        8060 -> name = httpHol("http://$ip:8060/query/device-info")?.let { xmlWert(it, "friendly-device-name") ?: xmlWert(it, "user-device-name") }
+                        8001 -> name = httpHol("http://$ip:8001/api/v2/")?.let { Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+                        4352 -> name = PjSteuerung(ip).name()
+                        80, 8080, 5000, 9090 -> {
+                            val (titel, server) = httpErkennen(ip, port)
+                            name = titel
+                            if (server != null) info += " (${server.take(40)})"
+                            a2 = klassifiziere((titel ?: "") + " " + (server ?: ""))
+                        }
+                        23 -> info = "Port 23 (Telnet, oft Beamer)"
+                        3629 -> info = "Port 3629 (Epson ESC/VP.net)"
+                        554 -> info = "Port 554 (RTSP/Video)"
                     }
-                    eintrag(ip, art, name, "Port $port offen")
+                    eintrag(ip, a2, name, info, port)
                 }
             }
         }

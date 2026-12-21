@@ -499,4 +499,56 @@ object Roh {
         }
         return "✔ Magic Packet gesendet"
     }
+
+    /** Prüft einen offenen Port: liest ein Banner oder fragt per HTTP/PJLink nach. */
+    fun erkenne(host: String, port: Int): String {
+        try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress(host, port), 1000)
+                s.soTimeout = 800
+                fun lies(): String {
+                    return try {
+                        val b = ByteArray(1024)
+                        val n = s.getInputStream().read(b)
+                        if (n > 0) vorschau(b.copyOf(n)) else ""
+                    } catch (_: Exception) { "" }
+                }
+                var b = lies()
+                if (b.isEmpty()) {
+                    try { s.getOutputStream().write("GET / HTTP/1.0\r\n\r\n".toByteArray()); s.getOutputStream().flush() } catch (_: Exception) {}
+                    b = lies()
+                }
+                val k = b.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) ?: ""
+                return when {
+                    b.startsWith("PJLINK") -> "PJLink-Beamer ($k)"
+                    b.startsWith("HTTP/") -> {
+                        val t = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE).find(b)?.groupValues?.get(1)?.trim()
+                        val sv = Regex("(?i)server:\\s*([^\\r\\n]+)").find(b)?.groupValues?.get(1)
+                        "Web-Dienst" + (t?.let { " „$it“" } ?: "") + (sv?.let { " · $it" } ?: "")
+                    }
+                    b.isNotEmpty() -> "Antwort: $k"
+                    else -> "offen (keine Antwort)"
+                }
+            }
+        } catch (e: Exception) {
+            return "Fehler: ${e.message}"
+        }
+    }
+
+    /** Scannt Ports von..bis eines Geräts und ruft für jeden offenen Fund [fund] auf. */
+    fun portScan(host: String, von: Int, bis: Int, aktiv: () -> Boolean, fortschritt: (Int) -> Unit, fund: (Int, String) -> Unit) {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(96)
+        val fertig = java.util.concurrent.atomic.AtomicInteger(0)
+        val gesamt = bis - von + 1
+        for (p in von..bis) pool.execute {
+            if (aktiv()) {
+                val offen = try { Socket().use { it.connect(InetSocketAddress(host, p), 350); true } } catch (_: Exception) { false }
+                if (offen) fund(p, erkenne(host, p))
+            }
+            val f = fertig.incrementAndGet()
+            if (f % 200 == 0 || f == gesamt) fortschritt(f * 100 / gesamt)
+        }
+        pool.shutdown()
+        pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES)
+    }
 }

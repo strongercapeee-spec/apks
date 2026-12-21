@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var inhalt: LinearLayout
     private lateinit var prefs: SharedPreferences
     private val bg = Executors.newSingleThreadExecutor()
+    private val bg2 = Executors.newCachedThreadPool()
+    @Volatile private var scanLauf = 0
     private var ir: ConsumerIrManager? = null
     private var suche: Suche? = null
     private var steuerung: Steuerung? = null
@@ -87,6 +89,7 @@ class MainActivity : Activity() {
         suche?.stop()
         steuerung?.schliessen()
         bg.shutdownNow()
+        scanLauf++
     }
 
     @Deprecated("Deprecated in Java")
@@ -354,6 +357,23 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun fuelle(liste: LinearLayout, info: TextView, ip: EditText, port: EditText) {
+        val s = suche ?: return
+        liste.removeAllViews()
+        val l = s.liste()
+        info.text = (if (s.laeuft) "Suche läuft … (bis ~45 s) " else "Suche beendet. ") + "${l.size} Gerät(e)"
+        for (g in l) {
+            val z = karte()
+            z.addView(text(g.name.ifEmpty { g.art.anzeige }, 15f, "#1C1C1E").apply { setTypeface(null, Typeface.BOLD) })
+            z.addView(text("${g.ip} · ${g.art.anzeige}" + if (g.ports.isNotEmpty()) " · Ports ${g.ports.joinToString(", ")}" else "", 12f))
+            z.addView(knopf("Übernehmen") {
+                ip.setText(g.ip); sigIp = g.ip
+                g.besterPort()?.let { port.setText(it.toString()); sigPort = it.toString() }
+            })
+            liste.addView(z)
+        }
+    }
+
     // ------------------------------------------------------------ Tab 3: Eigenes Signal
 
     private fun zeigeSignal() {
@@ -361,9 +381,23 @@ class MainActivity : Activity() {
         inhalt.addView(text("Schicke beliebige Daten per TCP oder UDP an ein Gerät im Netzwerk – z. B. Beamer-Befehle."))
 
         val k = karte()
-        k.addView(auswahl(listOf("TCP", "UDP"), if (sigUdp) 1 else 0) { sigUdp = it == 1 })
         val ip = feld("IP-Adresse", sigIp)
         val port = feld("Port", sigPort, zahl = true)
+
+        // ---- Finder: sucht Geräte im WLAN und trägt IP + Port ein
+        val f = karte()
+        f.addView(text("🔍 Geräte-Finder", 16f, "#1C1C1E").apply { setTypeface(null, Typeface.BOLD) })
+        f.addView(text("Durchsucht das WLAN gründlich (SSDP, mDNS, 22 typische Ports, Web-Seiten, PJLink) " +
+                "und trägt IP und passenden Port automatisch ein.", 12f))
+        val fInfo = text("")
+        val fListe = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val fs = suche ?: Suche(this) { runOnUiThread { if (tab == 2 && !inSteuerung) fuelle(fListe, fInfo, ip, port) } }.also { suche = it }
+        f.addView(knopf("🔍 WLAN gründlich absuchen") { fs.start() }.apply { textSize = 16f })
+        f.addView(fInfo); f.addView(fListe)
+        inhalt.addView(f)
+        fuelle(fListe, fInfo, ip, port)
+
+        k.addView(auswahl(listOf("TCP", "UDP"), if (sigUdp) 1 else 0) { sigUdp = it == 1 })
         val daten = feld("Daten (Text, \\r \\n erlaubt)", sigText)
         val hex = CheckBox(this).apply { text = "Daten sind Hex (z. B. 02 00 00 00)"; isChecked = sigHex }
         val ergebnis = text("").apply { typeface = Typeface.MONOSPACE; textSize = 12f }
@@ -378,6 +412,32 @@ class MainActivity : Activity() {
             bg.execute {
                 val r = try { Roh.senden(udp, sigIp, p, Roh.daten(sigText, sigHex)) } catch (e: Exception) { "Fehler: ${e.message}" }
                 runOnUiThread { ergebnis.text = r }
+            }
+        })
+        k.addView(knopf("🔎 Alle Ports dieses Geräts prüfen (1–10000)") {
+            val h = ip.text.toString().trim()
+            if (h.isEmpty()) { ergebnis.text = "Erst IP eintragen oder oben im Finder wählen"; return@knopf }
+            sigIp = h
+            val sb = StringBuilder()
+            var erster: Int? = null
+            ergebnis.text = "Scanne $h … 0 %"
+            scanLauf++
+            val lauf = scanLauf
+            bg2.execute {
+                Roh.portScan(h, 1, 10000, { lauf == scanLauf && tab == 2 },
+                    { pr -> runOnUiThread { if (lauf == scanLauf) ergebnis.text = "Scanne $h … $pr %\n$sb" } },
+                    { p, was ->
+                        synchronized(sb) { sb.append("Port $p: $was\n") }
+                        val pref = listOf(4352, 8060, 8001, 3000, 3629, 23, 7142)
+                        if (erster == null || (p in pref && (erster !in pref || pref.indexOf(p) < pref.indexOf(erster!!)))) {
+                            erster = p
+                            runOnUiThread { port.setText(p.toString()); sigPort = p.toString() }
+                        }
+                    })
+                runOnUiThread {
+                    if (lauf == scanLauf) ergebnis.text = if (sb.isEmpty()) "Fertig: keine offenen Ports gefunden (Gerät aus, anderes Netz oder Firewall)."
+                    else "Fertig. Offene Ports:\n$sb" + (erster?.let { "→ Port $it eingetragen. Jetzt Daten eingeben und senden." } ?: "")
+                }
             }
         })
         k.addView(ergebnis)
